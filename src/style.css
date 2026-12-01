@@ -105,7 +105,7 @@ html, body {
 
 .scan-hint {
   position: absolute;
-  bottom: 60px;
+  bottom: 150px;
   left: 50%;
   transform: translateX(-50%);
   background: rgba(5, 7, 15, 0.55);
@@ -113,6 +113,28 @@ html, body {
   border-radius: 999px;
   font-size: 13px;
   white-space: nowrap;
+}
+
+.btn-place {
+  position: absolute;
+  bottom: 80px;
+  left: 50%;
+  transform: translateX(-50%);
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.btn-place:disabled {
+  opacity: 0.35;
+  pointer-events: none;
+}
+
+.btn-place:not(:disabled) {
+  animation: place-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes place-pulse {
+  0%, 100% { transform: translateX(-50%) scale(1); }
+  50% { transform: translateX(-50%) scale(1.04); }
 }
 
 #vignette {

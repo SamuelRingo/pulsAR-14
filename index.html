@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <title>Piringan Emas Voyager — WebXR</title>
+  <title>Golden Record Voyager One: Surat Harapan untuk Samudera Semesta</title>
   <link rel="stylesheet" href="/src/style.css" />
 </head>
 <body>
@@ -19,9 +19,9 @@
       <div class="hook-card">
         <p class="hook-text">
           "Di tengah sunyinya samudra semesta, sebuah piringan emas berputar membawa tawa,
-          nada-nada lintas budaya, dan sapaan hangat dalam puluhan bahasa.
-          Hadirkan ia di atas mejamu, lalu dengarkan sepucuk pesan harapan
-          yang pernah Bumi titipkan kepada bintang-bintang."
+          alunan nada lintas budaya, dan sapaan hangat dalam puluhan bahasa.
+          Hadirkan ia di atas mejamu, dan dengarkan sepucuk pesan harapan
+          yang Bumi titipkan kepada bintang-bintang."
         </p>
         <div class="button-row">
           <button id="btn-start-ar" class="btn btn-primary">Mulai Pengalaman AR</button>
@@ -35,7 +35,8 @@
 
     <!-- STATE.SCANNING -->
     <section id="screen-scanning" class="screen hidden">
-      <p class="scan-hint">Arahkan kamera ke permukaan meja, lalu ketuk untuk menempatkan piringan.</p>
+      <p class="scan-hint">Arahkan kamera ke permukaan meja hingga penanda muncul.</p>
+      <button id="btn-place" class="btn btn-primary btn-place" disabled>Tempatkan di Sini</button>
     </section>
 
     <!-- Vignette overlay used during MATERIALIZING -->

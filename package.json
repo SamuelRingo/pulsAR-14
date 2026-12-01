@@ -1,9 +1,9 @@
 {
-  "name": "voyager-golden-record-webxr",
+  "name": "pulsar-14-golden-record-voyager-one",
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "Piringan Emas Voyager: Gema Harapan Umat Manusia di Samudra Bintang - WebXR experience (Kelompok 10)",
+  "description": "Golden Record Voyager One: Surat harapan untuk Samudera Semesta - WebXR experience (pulsAR-14)",
   "scripts": {
     "dev": "vite --host",
     "build": "vite build",

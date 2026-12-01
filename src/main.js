@@ -21,6 +21,7 @@ let controls; // OrbitControls for desktop/iOS fallback
 let isARMode = false;
 let currentModule = null;
 
+let btnPlace; // explicit "Tempatkan di Sini" button — confirms placement instead of a screen tap
 let landingCraft = null; // optional bonus: full NASA Voyager 1 spacecraft, landing-screen establishing shot only
 const clock = new THREE.Clock();
 
@@ -109,13 +110,33 @@ function createPlaceholderRecord() {
   return group;
 }
 
+// Flat-plane footprint preview: a semi-transparent disc sized to match the
+// record's actual footprint (0.14 radius, same as createPlaceholderRecord's
+// disc), plus a brighter ring border for visibility. This previews exactly
+// where AND how large the record will appear, continuously tracking the
+// detected surface. Placement itself is now confirmed via the dedicated
+// "Tempatkan di Sini" button (see attemptPlacement()), not a screen tap.
 function createReticle() {
-  const geo = new THREE.RingGeometry(0.07, 0.09, 32).rotateX(-Math.PI / 2);
-  const mat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85 });
-  const mesh = new THREE.Mesh(geo, mat);
-  mesh.matrixAutoUpdate = false;
-  mesh.visible = false;
-  return mesh;
+  const group = new THREE.Group();
+
+  const discGeo = new THREE.CircleGeometry(0.14, 48).rotateX(-Math.PI / 2);
+  const discMat = new THREE.MeshBasicMaterial({
+    color: 0xf6c453,
+    transparent: true,
+    opacity: 0.16,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  const disc = new THREE.Mesh(discGeo, discMat);
+
+  const ringGeo = new THREE.RingGeometry(0.135, 0.148, 48).rotateX(-Math.PI / 2);
+  const ringMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9 });
+  const ring = new THREE.Mesh(ringGeo, ringMat);
+
+  group.add(disc, ring);
+  group.matrixAutoUpdate = false;
+  group.visible = false;
+  return group;
 }
 
 /* ---------- Optional bonus: full NASA Voyager 1 craft, landing screen only -------
@@ -290,9 +311,13 @@ function animate(_, frame) {
         reticle.updateMatrix();
 
         reticle.userData.lastHit = hit;
+        if (btnPlace) btnPlace.disabled = false;
       } else {
         reticle.visible = false;
+        if (btnPlace) btnPlace.disabled = true;
       }
+    } else if (btnPlace && sm.is(STATE.SCANNING)) {
+      btnPlace.disabled = true;
     }
   }
 
@@ -309,9 +334,11 @@ function animate(_, frame) {
   renderer.render(scene, camera);
 }
 
-/* --------------------------- Placement / select -------------------------- */
+/* --------------------------- Placement / confirm -------------------------- */
 
-function onSelect() {
+// Triggered by the "Tempatkan di Sini" button — NOT by a screen tap. The
+// footprint preview (reticle) must already be tracking a detected surface.
+function attemptPlacement() {
   if (!sm.is(STATE.SCANNING) || !reticle.visible) return;
 
   const hit = reticle.userData.lastHit;
@@ -348,12 +375,8 @@ function wireUI() {
     btn.addEventListener('click', () => activateModule(Number(btn.dataset.module)));
   });
 
-  // AR select events are delivered via the XR controller/screen tap.
-  renderer?.xr?.addEventListener?.('sessionstart', () => {
-    const controller = renderer.xr.getController(0);
-    controller.addEventListener('select', onSelect);
-    scene.add(controller);
-  });
+  btnPlace = document.getElementById('btn-place');
+  btnPlace.addEventListener('click', attemptPlacement);
 }
 
 function resetPlacement() {
@@ -384,6 +407,7 @@ function showScreen(name) {
 function onEnterScanning() {
   document.getElementById('btn-reset').classList.add('hidden');
   if (landingCraft) landingCraft.visible = false;
+  if (btnPlace) btnPlace.disabled = true;
 }
 
 function onEnterMaterializing() {
