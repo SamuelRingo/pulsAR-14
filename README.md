@@ -1,5 +1,17 @@
 # Piringan Emas Voyager — WebXR (Kelompok 10)
 
+## NASA Voyager 1 asset (bonus establishing shot)
+
+`public/models/Voyager.glb` is NASA's full-spacecraft model (boom arms, antenna
+dish, body — not an isolated Golden Record). It is **not** the AR hero object —
+that stays a dedicated Blender Golden Record + stand asset (Phase 2). Instead it
+appears small and slowly rotating behind the landing-screen hook text as a
+"the record was once part of this" establishing shot (`loadLandingCraft()` in
+`src/main.js`), auto-scaled to fit regardless of its real-world (~17m) scale.
+One of its baked texture atlases contains a usable (if low-res, ~230×230px)
+crop of the actual engraved Golden Record cover diagram — saved as a Blender
+texturing reference at `reference/golden_record_cover_from_nasa_atlas.png`.
+
 Phase 1 skeleton: Vite + Three.js, WebXR `immersive-ar` (hit-test + anchors + dom-overlay)
 with an OrbitControls desktop/iOS fallback. A placeholder gold cylinder stands in for the
 real Voyager Golden Record model until Phase 2 assets are ready.

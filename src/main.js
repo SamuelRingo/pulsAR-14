@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { ARButton } from 'three/examples/jsm/webxr/ARButton.js';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { STATE, StateMachine } from './state.js';
 import { MODULES } from './data.js';
@@ -20,6 +21,7 @@ let controls; // OrbitControls for desktop/iOS fallback
 let isARMode = false;
 let currentModule = null;
 
+let landingCraft = null; // optional bonus: full NASA Voyager 1 spacecraft, landing-screen establishing shot only
 const clock = new THREE.Clock();
 
 const sm = new StateMachine({
@@ -42,6 +44,11 @@ async function init() {
   scene = new THREE.Scene();
   camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.01, 50);
 
+  // Default framing so the READY-screen establishing shot is visible before
+  // AR session start / before OrbitControls takes over for the 3D fallback.
+  camera.position.set(0, 0.1, 1.6);
+  camera.lookAt(0, 0.05, 0);
+
   // CRITICAL (per architecture doc): metalness:1.0 renders pitch black
   // without an environment map. RoomEnvironment via PMREMGenerator fixes it.
   const pmrem = new THREE.PMREMGenerator(renderer);
@@ -59,9 +66,14 @@ async function init() {
   reticle = createReticle();
   scene.add(reticle);
 
+  // Subtle starfield behind the landing screen too (not just the desktop fallback).
+  // Swapped out for the camera passthrough automatically when an AR session starts.
+  scene.background = makeStarfieldTexture();
+
   window.addEventListener('resize', onResize);
 
   wireUI();
+  loadLandingCraft();
   await setupARSupport();
 
   renderer.setAnimationLoop(animate);
@@ -106,6 +118,43 @@ function createReticle() {
   return mesh;
 }
 
+/* ---------- Optional bonus: full NASA Voyager 1 craft, landing screen only -------
+ * This is the full spacecraft model (boom arms, antenna dish, body) — NOT the
+ * isolated Golden Record. It's shown small and slowly rotating behind the
+ * landing-screen hook text purely as an establishing shot ("the record was once
+ * part of this"). It is NEVER used as the AR-placed hero object — that stays the
+ * dedicated Blender Golden-Record + stand asset (see createPlaceholderRecord()).
+ * Fails silently if the file is missing so Phase 1 still runs without it.
+ */
+async function loadLandingCraft() {
+  const loader = new GLTFLoader();
+  try {
+    const gltf = await loader.loadAsync('/models/Voyager.glb');
+    const craft = gltf.scene;
+
+    // Normalize scale: the asset is real-world spacecraft scale (~17m with booms).
+    // Fit it into a small, fixed on-screen size regardless of native scale.
+    const box = new THREE.Box3().setFromObject(craft);
+    const size = new THREE.Vector3();
+    box.getSize(size);
+    const maxDim = Math.max(size.x, size.y, size.z) || 1;
+    const targetSize = 0.9;
+    const scale = targetSize / maxDim;
+    craft.scale.setScalar(scale);
+
+    const center = new THREE.Vector3();
+    box.getCenter(center);
+    craft.position.sub(center.multiplyScalar(scale));
+    craft.position.y += 0.1;
+
+    landingCraft = craft;
+    landingCraft.visible = sm.is(STATE.READY);
+    scene.add(landingCraft);
+  } catch (e) {
+    console.warn('Landing establishing-shot model failed to load (optional, non-blocking):', e);
+  }
+}
+
 /* -------------------------------- AR setup ------------------------------- */
 
 async function setupARSupport() {
@@ -141,6 +190,8 @@ function startAR() {
   renderer.xr.addEventListener('sessionstart', () => {
     showScreen('scanning');
     sm.transition(STATE.SCANNING);
+    if (landingCraft) landingCraft.visible = false;
+    scene.background = null; // let camera passthrough show through during AR
   });
 
   renderer.xr.addEventListener('sessionend', () => {
@@ -150,6 +201,7 @@ function startAR() {
     anchoredSpace = null;
     recordGroup.visible = false;
     reticle.visible = false;
+    scene.background = makeStarfieldTexture();
     sm.transition(STATE.READY);
     showScreen('ready');
   });
@@ -167,6 +219,7 @@ function startDesktopFallback() {
 
   // Dark starry backdrop
   scene.background = makeStarfieldTexture();
+  if (landingCraft) landingCraft.visible = false;
 
   recordGroup.visible = true;
   placeModuleButtons();
@@ -241,6 +294,12 @@ function animate(_, frame) {
         reticle.visible = false;
       }
     }
+  }
+
+  if (landingCraft && sm.is(STATE.READY)) {
+    landingCraft.visible = true;
+    landingCraft.rotation.y += delta * 0.15;
+    landingCraft.rotation.x = Math.sin(clock.elapsedTime * 0.3) * 0.08;
   }
 
   if (sm.is(STATE.EXPLORING) && recordGroup.userData.disc) {
@@ -324,6 +383,7 @@ function showScreen(name) {
 
 function onEnterScanning() {
   document.getElementById('btn-reset').classList.add('hidden');
+  if (landingCraft) landingCraft.visible = false;
 }
 
 function onEnterMaterializing() {
