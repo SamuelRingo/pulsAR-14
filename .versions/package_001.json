@@ -1,0 +1,21 @@
+{
+  "name": "voyager-golden-record-webxr",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Piringan Emas Voyager: Gema Harapan Umat Manusia di Samudra Bintang - WebXR experience (Kelompok 10)",
+  "scripts": {
+    "dev": "vite --host",
+    "build": "vite build",
+    "preview": "vite preview --host",
+    "deploy": "npm run build && gh-pages -d dist"
+  },
+  "devDependencies": {
+    "vite": "^5.4.11",
+    "@vitejs/plugin-basic-ssl": "^1.1.0",
+    "gh-pages": "^6.1.1"
+  },
+  "dependencies": {
+    "three": "^0.169.0"
+  }
+}
