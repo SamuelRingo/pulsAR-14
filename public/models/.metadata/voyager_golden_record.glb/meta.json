@@ -1,0 +1,10 @@
+{
+  "producer_thread_id": "baa6a63a-6d94-42e7-9e98-24d1eaf7afee",
+  "documentId": "24ec0ca0-cc77-4d86-9c16-77ceac8f872b",
+  "spaceId": "personal-7966f90d520845946602380148d219a1d7e58f6df03454240dbf37bdbd82d831",
+  "documentType": "ARTIFACT",
+  "syncedName": "voyager_golden_record.glb",
+  "lastSyncedHash": "0e7421534ef8278201dfd5ad18aaab2a8d2a64737ecbd613d7412ac3bab86a4d",
+  "lastSyncedAt": "2026-12-02T07:55:43.416381+00:00",
+  "projectionLastOutcome": "success"
+}

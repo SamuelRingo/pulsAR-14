@@ -7,6 +7,7 @@ export const STATE = Object.freeze({
   SCANNING: 'SCANNING',
   MATERIALIZING: 'MATERIALIZING',
   EXPLORING: 'EXPLORING',
+  OUTRO: 'OUTRO',
 });
 
 export class StateMachine {

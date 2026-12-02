@@ -16,6 +16,7 @@
     "gh-pages": "^6.1.1"
   },
   "dependencies": {
-    "three": "^0.169.0"
+    "three": "^0.180.0",
+    "@sparkjsdev/spark": "^2.4.0"
   }
 }
