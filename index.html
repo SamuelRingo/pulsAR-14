@@ -4,8 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>Golden Record Voyager One: Surat Harapan untuk Samudera Semesta</title>
-  <script type="module" crossorigin src="/pulsAR-14/assets/index-CNTe8Use.js"></script>
-  <link rel="stylesheet" crossorigin href="/pulsAR-14/assets/index-ew4fOxUI.css">
+  <script type="module" crossorigin src="/pulsAR-14/assets/index-B9eqNojs.js"></script>
+  <link rel="stylesheet" crossorigin href="/pulsAR-14/assets/index-DiSOn2Fw.css">
 </head>
 <body>
 
@@ -17,7 +17,7 @@
 
     <!-- STARTUP TELEMETRY LOADER -->
     <section id="screen-loader" class="screen screen-loader" aria-label="Memuat pengalaman">
-      <div class="loader-core">
+      <div class="loader-core crt-corners">
         <svg class="pulsar-emblem loader-emblem" viewBox="0 0 120 120" aria-hidden="true">
           <circle cx="60" cy="60" r="4" fill="currentColor" />
           <g stroke="currentColor" stroke-width="1.4" stroke-linecap="round" opacity="0.85">
@@ -42,42 +42,53 @@
       </div>
     </section>
 
-    <!-- STATE.READY: Poster-Inspired Landing Screen -->
-    <section id="screen-ready" class="screen screen-ready hidden">
+    <!-- STATE.READY: poster-inspired landing screen (mirrors "Voyager 1: 40 Years in Space").
+         The middle band (#poster-stage) stays empty so the Voyager.glb canvas shows through;
+         main.js measures it to frame the spacecraft. -->
+    <section id="screen-ready" class="screen screen-ready hidden" aria-labelledby="poster-title">
       <header class="poster-header">
         <p class="poster-eyebrow">HUMANITY&rsquo;S FARTHEST SPACECRAFT</p>
-        <h1 class="poster-title">VOYAGER 1</h1>
+        <h1 id="poster-title" class="poster-title">VOYAGER 1</h1>
         <p class="poster-years">1977 &mdash; INTERSTELLAR</p>
       </header>
 
-      <!-- Middle viewport stays open for the rotating Voyager.glb establishing shot -->
-      <div class="poster-spacer" aria-hidden="true"></div>
+      <!-- Open stage: nothing opaque here. main.js reads this box to frame Voyager.glb. -->
+      <div id="poster-stage" class="poster-spacer" aria-hidden="true"></div>
 
       <footer class="poster-footer">
-        <div class="poster-hook-wrap">
-          <svg class="pulsar-emblem poster-emblem" viewBox="0 0 120 120" aria-hidden="true">
-            <circle cx="60" cy="60" r="3.5" fill="currentColor" />
-            <circle cx="60" cy="60" r="44" fill="none" stroke="currentColor" stroke-width="0.7" opacity="0.28" stroke-dasharray="3 4" />
-            <g stroke="currentColor" stroke-width="1.2" stroke-linecap="round" opacity="0.55">
-              <line x1="60" y1="60" x2="60" y2="8" />
-              <line x1="60" y1="60" x2="90" y2="18" />
-              <line x1="60" y1="60" x2="108" y2="46" />
-              <line x1="60" y1="60" x2="104" y2="78" />
-              <line x1="60" y1="60" x2="86" y2="104" />
-              <line x1="60" y1="60" x2="54" y2="110" />
-              <line x1="60" y1="60" x2="26" y2="96" />
-              <line x1="60" y1="60" x2="12" y2="66" />
-              <line x1="60" y1="60" x2="18" y2="34" />
-              <line x1="60" y1="60" x2="38" y2="14" />
-            </g>
+        <!-- Golden Record cover motif (record, waveform, picture frame, 14-pulsar map, hydrogen), circled like the poster -->
+        <svg class="pulsar-emblem poster-emblem" viewBox="0 0 240 240" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="120" cy="120" r="118" />
+            <!-- record face + stylus -->
+            <circle cx="72" cy="66" r="28" />
+            <circle cx="72" cy="66" r="8" />
+            <circle cx="72" cy="66" r="1.6" fill="currentColor" />
+            <path d="M101 70l14-8M101 62l14-8" />
+            <!-- video waveform + sawtooth -->
+            <path d="M126 60L134 51L142 60L150 51L158 60L166 51L174 60L182 51L190 60L198 51L206 60" />
+            <path d="M136 44v8M160 44v8M184 44v8" />
+            <path d="M128 92l20 14v-14l20 14v-14l20 14" />
+            <!-- picture raster frame -->
+            <rect x="150" y="124" width="38" height="38" />
+            <circle cx="169" cy="143" r="12" />
+            <path d="M140 143h58M169 114v58" opacity="0.55" />
+            <!-- instruction strip -->
+            <path d="M44 112h44M44 117h30M44 122h38" />
+            <!-- pulsar map -->
+            <path d="M82 154L127.6 147.6M82 154L109.8 165.2M82 154L107.4 182.2M82 154L99.8 202.9M82 154L79.5 177.9M82 154L62.3 191.1M82 154L57.1 174.1M82 154L35.6 166.4M82 154L56.1 151.3M82 154L47.0 134.6M82 154L48.8 111.4M82 154L74.3 127.1M82 154L88.9 118.7M82 154L114.7 124.6" />
+            <circle cx="82" cy="154" r="2" fill="currentColor" />
+            <!-- hydrogen transition -->
+            <circle cx="150" cy="204" r="5" />
+            <circle cx="178" cy="204" r="5" />
+            <path d="M155 204h18M150 199v10M178 199v10" />
           </svg>
-          <p class="hook-text">
-            &ldquo;Di tengah sunyinya samudra semesta, sebuah piringan emas berputar membawa tawa,
-            alunan nada lintas budaya, dan sapaan hangat dalam puluhan bahasa.
-            Hadirkan ia di atas mejamu, dan dengarkan sepucuk pesan harapan
-            yang Bumi titipkan kepada bintang-bintang.&rdquo;
-          </p>
-        </div>
+
+        <p class="hook-text">
+          &ldquo;Di tengah sunyinya samudra semesta, sebuah piringan emas berputar membawa tawa,
+          alunan nada lintas budaya, dan sapaan hangat dalam puluhan bahasa.
+          Hadirkan ia di atas mejamu, dan dengarkan sepucuk pesan harapan
+          yang Bumi titipkan kepada bintang-bintang.&rdquo;
+        </p>
 
         <div class="button-row">
           <button id="btn-start-ar" type="button" class="btn btn-primary">Mulai Pengalaman AR</button>
@@ -93,13 +104,16 @@
     <section id="screen-scanning" class="screen screen-scanning hidden">
       <button id="btn-exit-ar" type="button" class="btn btn-glass btn-top-right">✕ Keluar AR</button>
       <div class="scan-controls">
-        <p class="scan-hint">Arahkan kamera ke permukaan meja hingga penanda muncul.</p>
+        <p class="scan-hint crt-corners">Arahkan kamera ke permukaan meja hingga penanda muncul.</p>
+        <p class="scan-hint-sub">Gerakkan perangkat perlahan di atas permukaan bertekstur (kayu, kain, karpet) agar pelacakan lebih stabil.</p>
         <button id="btn-place" type="button" class="btn btn-primary btn-place" disabled>Tempatkan di Sini</button>
       </div>
     </section>
 
-    <!-- Vignette overlay used during MATERIALIZING -->
+    <!-- Vignette overlay: peaks during MATERIALIZING, settles lower throughout EXPLORING -->
     <div id="vignette" class="hidden" aria-hidden="true"></div>
+    <!-- Compact skip control shown only while the ~5s materialization intro is playing -->
+    <button id="btn-skip-intro" type="button" class="btn btn-glass btn-skip hidden">Lewati Intro →</button>
 
     <!-- STATE.EXPLORING: Minimal HUD leaving middle 75% open for 3D holograms -->
     <section id="screen-exploring" class="screen screen-exploring hidden">
@@ -110,12 +124,18 @@
         <button id="btn-replay" type="button" class="btn btn-glass btn-icon" aria-label="Putar ulang bab ini">
           <span aria-hidden="true">↻</span>
         </button>
+        <button id="btn-rotate-left" type="button" class="btn btn-glass btn-icon" aria-label="Putar piringan ke kiri">
+          <span aria-hidden="true">⟲</span>
+        </button>
+        <button id="btn-rotate-right" type="button" class="btn btn-glass btn-icon" aria-label="Putar piringan ke kanan">
+          <span aria-hidden="true">⟳</span>
+        </button>
       </div>
 
       <button id="btn-reset" type="button" class="btn btn-glass btn-top-right hidden">⟲ Reset Posisi</button>
 
       <!-- Slim frosted-glass bottom story bar -->
-      <div class="story-dock" role="region" aria-label="Kontrol kisah Golden Record">
+      <div class="story-dock crt-corners" role="region" aria-label="Kontrol kisah Golden Record">
         <div class="story-meta">
           <span id="story-progress" class="story-badge">PROLOG</span>
           <span id="story-title" class="story-title">Piringan Emas Voyager</span>
