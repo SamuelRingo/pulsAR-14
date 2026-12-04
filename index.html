@@ -4,8 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>Golden Record Voyager One: Surat Harapan untuk Samudera Semesta</title>
-  <script type="module" crossorigin src="/pulsAR-14/assets/index-B9eqNojs.js"></script>
-  <link rel="stylesheet" crossorigin href="/pulsAR-14/assets/index-DiSOn2Fw.css">
+  <script type="module" crossorigin src="/pulsAR-14/assets/index-DtE8b_T5.js"></script>
+  <link rel="stylesheet" crossorigin href="/pulsAR-14/assets/index-CipWMDfo.css">
 </head>
 <body>
 
@@ -49,7 +49,7 @@
       <header class="poster-header">
         <p class="poster-eyebrow">HUMANITY&rsquo;S FARTHEST SPACECRAFT</p>
         <h1 id="poster-title" class="poster-title">VOYAGER 1</h1>
-        <p class="poster-years">1977 &mdash; INTERSTELLAR</p>
+        <p class="poster-years">SEP 05 1977 &middot; INTERSTELLAR RECORD</p>
       </header>
 
       <!-- Open stage: nothing opaque here. main.js reads this box to frame Voyager.glb. -->
@@ -122,31 +122,33 @@
           <span id="mute-icon" aria-hidden="true">🔊</span>
         </button>
         <button id="btn-replay" type="button" class="btn btn-glass btn-icon" aria-label="Putar ulang bab ini">
-          <span aria-hidden="true">↻</span>
+          <span aria-hidden="true">↺</span> ULANG
         </button>
-        <button id="btn-rotate-left" type="button" class="btn btn-glass btn-icon" aria-label="Putar piringan ke kiri">
-          <span aria-hidden="true">⟲</span>
+        <button id="btn-rotate-left" type="button" class="btn btn-glass btn-icon" aria-label="Putar piringan ke kiri, -30 derajat">
+          <span aria-hidden="true">⟲</span> -30&deg;
         </button>
-        <button id="btn-rotate-right" type="button" class="btn btn-glass btn-icon" aria-label="Putar piringan ke kanan">
-          <span aria-hidden="true">⟳</span>
+        <button id="btn-rotate-right" type="button" class="btn btn-glass btn-icon" aria-label="Putar piringan ke kanan, +30 derajat">
+          <span aria-hidden="true">⟳</span> +30&deg;
         </button>
       </div>
 
-      <button id="btn-reset" type="button" class="btn btn-glass btn-top-right hidden">⟲ Reset Posisi</button>
+      <button id="btn-reset" type="button" class="btn btn-glass btn-reset btn-top-right hidden" aria-label="Reset posisi piringan">
+        <span aria-hidden="true">⟲</span> RESET
+      </button>
 
       <!-- Slim frosted-glass bottom story bar -->
       <div class="story-dock crt-corners" role="region" aria-label="Kontrol kisah Golden Record">
         <div class="story-meta">
-          <span id="story-progress" class="story-badge">PROLOG</span>
+          <span id="story-progress" class="chapter-badge">PROLOG</span>
           <span id="story-title" class="story-title">Piringan Emas Voyager</span>
         </div>
 
         <div class="story-actions">
           <nav class="chapter-dots" aria-label="Navigasi Bab">
-            <button type="button" class="btn-dot" data-module="1" aria-label="Bab 1: Pidato Perdamaian">1</button>
-            <button type="button" class="btn-dot" data-module="2" aria-label="Bab 2: Potret Kehidupan, Sains &amp; Cinta">2</button>
-            <button type="button" class="btn-dot" data-module="3" aria-label="Bab 3: Salam dari Penjuru Bumi">3</button>
-            <button type="button" class="btn-dot" data-module="4" aria-label="Bab 4: Jalan Pulang Menuju Bintang">4</button>
+            <button type="button" class="btn-module" data-module="1" aria-label="Bab 1: Pidato Perdamaian">1</button>
+            <button type="button" class="btn-module" data-module="2" aria-label="Bab 2: Potret Kehidupan, Sains &amp; Cinta">2</button>
+            <button type="button" class="btn-module" data-module="3" aria-label="Bab 3: Salam dari Penjuru Bumi">3</button>
+            <button type="button" class="btn-module" data-module="4" aria-label="Bab 4: Jalan Pulang Menuju Bintang">4</button>
           </nav>
           <button id="btn-next" type="button" class="btn btn-primary btn-next">Mulai Kisah: Bab 1 →</button>
         </div>
