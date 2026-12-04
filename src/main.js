@@ -3,7 +3,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { STATE, StateMachine } from './state.js';
-import { createSparkRenderer, createPastelAura } from './aura.js';
+import { createPastelAura } from './aura.js';
 import { createHologramSystem } from './hologram.js';
 import {
   startPlaceholderSoundscape,
@@ -14,6 +14,8 @@ import { CHAPTER_ORDER, MODULES, PROLOG, OUTRO } from './data.js';
 
 let renderer, scene, camera;
 let reticle, recordGroup, hitTestSource = null, hitTestSourceRequested = false;
+let lastHitTimestamp = 0;
+const HIT_TEST_GRACE_MS = 600; // tolerate 1-frame hit-test flicker before hiding the reticle
 let anchoredSpace = null;
 let placementGeneration = 0;
 let controls = null;
@@ -30,25 +32,101 @@ let lastImageIdx = -1;
 let btnPlace;
 let landingCraft = null; // craftPivot Group wrapping Voyager.glb + radio rings
 let landingCraftModel = null;
+let landingCraftBaseScale = 1;   // 0.72m on the longest axis; frameLandingCraft() multiplies this per screen
 let landingCraftReadyScale = 1;
 let landingCraftDeskScale = 1;
-const landingCraftReadyPos = new THREE.Vector3(-0.04, 0.22, 0);
+const landingCraftReadyPos = new THREE.Vector3(0, 0, 0); // craft is centred on its pivot; the camera frames it
 const landingCraftBaseQuat = new THREE.Quaternion();
+let craftFitPoints = null; // Float32Array of posed, pivot-centred vertices (xyz) used to fit the camera
+
+// Poster pose. Measured from Voyager.glb: the dish opens along local +Y and the long
+// magnetometer boom rises diagonally along local (0, 0.62, 0.78). In view space we want the dish
+// at upper-left opening right/toward the viewer and the boom sweeping to the lower-right,
+// like the "Voyager 1: 40 Years in Space" poster.
+const CRAFT_DISH_LOCAL = new THREE.Vector3(0, 1, 0);
+const CRAFT_BOOM_LOCAL = new THREE.Vector3(0, 8.5, 10.7).normalize();
+const CRAFT_DISH_VIEW = new THREE.Vector3(0.82, 0.24, 0.53).normalize();
+const CRAFT_BOOM_VIEW = new THREE.Vector3(0.955, -0.195, -0.228).normalize();
+
+// READY camera: telephoto (narrow FOV, far back) so a big craft keeps a flat, poster-like look.
+const READY_FOV = 30;
+const READY_DISTANCE = 3.0;
+const READY_FIT_MARGIN = 0.94; // craft fills at most 94% of the open stage
+// In-plane view roll candidates (radians of object tilt). Tall phone stages pick a steeper diagonal.
+const READY_ROLL_CANDIDATES = [0, -6, -12, -18, -24, -30, -36].map((d) => THREE.MathUtils.degToRad(d));
+let landingFrameRaf = 0;
 const craftMaterials = []; // { mesh, orig, origTransparent, origOpacity, wire, flat }
 let craftWireMat = null;
 const radioSignalRings = []; // { mesh, mat, phaseOffset }
 
+// Starfield constants live up here (before init() runs) so they are never read in the TDZ.
+const STAR_COUNT = 900;
+const STAR_Z_MIN = -14.0;
+const STAR_DEPTH = 15.5; // stars live in z ∈ [-14, 1.5] and wrap around on the GPU
+
+const STAR_VERT = /* glsl */ `
+  uniform float uTime;
+  uniform float uSize;
+  uniform float uScale;
+  uniform float uZMin;
+  uniform float uDepth;
+  attribute float aSpeed;
+  attribute vec3 aColor;
+  varying vec3 vColor;
+
+  void main() {
+    vColor = aColor;
+    // Drift toward the camera and wrap inside [uZMin, uZMin + uDepth) entirely on the GPU.
+    float z = mod(position.z - uZMin + uTime * aSpeed, uDepth) + uZMin;
+    vec4 mvPosition = modelViewMatrix * vec4(position.xy, z, 1.0);
+    gl_PointSize = uSize * uScale / -mvPosition.z; // same size attenuation as PointsMaterial
+    gl_Position = projectionMatrix * mvPosition;
+  }
+`;
+
+const STAR_FRAG = /* glsl */ `
+  uniform sampler2D uMap;
+  uniform float uOpacity;
+  varying vec3 vColor;
+
+  void main() {
+    vec4 tex = texture2D(uMap, gl_PointCoord);
+    gl_FragColor = vec4(vColor * tex.rgb, tex.a * uOpacity);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+  }
+`;
+
+const _drawSize = new THREE.Vector2();
+
 let starfieldPoints = null;
-let starSpeeds = null;
+let starMat = null; // starfield ShaderMaterial: only uniforms.uTime changes per frame
 const pointerTarget = new THREE.Vector2(0, 0);
 const pointerCurrent = new THREE.Vector2(0, 0);
 const driftEuler = new THREE.Euler();
 const driftQuat = new THREE.Quaternion();
+const _hitTarget = new THREE.Vector3(); // reused every frame for AR hit-test smoothing (no per-frame alloc)
 
-let sparkRenderer;
+// Manual Y-rotation (HUD [⟲]/[⟳] buttons + horizontal drag on #overlay) so visitors can turn
+// the Golden Record to inspect its grooved backside. Pure dom-overlay interaction — no 3D
+// hotspot meshes or tap raycasting on the disc, per scope.
+const RECORD_ROTATE_STEP = Math.PI / 6; // 30° per button tap
+const RECORD_DRAG_SENSITIVITY = 0.01;
+const RECORD_TAP_ROTATE_STEP = Math.PI / 4; // 45° on a quick tap
+const RECORD_TAP_ROTATE_DURATION = 0.35; // seconds, eased
+const RECORD_TAP_MAX_DRAG_PX = 6; // below this movement, pointerup counts as a "tap"
+let recordDragActive = false;
+let recordDragLastX = 0;
+let recordDragDistance = 0;
+let tapRotateActive = false;
+let tapRotateElapsed = 0;
+let tapRotateStartY = 0;
+let tapRotateTargetY = 0;
+
 let auraMesh;
 let hologram;
-const auraTargetColor = new THREE.Color(0xf6c453);
+let cameraFillLight;
+const auraTargetColor = new THREE.Color(0xf2b84b); // phosphor amber — matches --gold in style.css
 const clock = new THREE.Clock();
 
 // Materialization & Outro state & cached material variants
@@ -63,6 +141,7 @@ let skipPrologOnExplore = false;
 let recordWireMat = null;
 const recordMaterials = []; // { mesh, orig, wire, flat }
 const coverOverlayMaterials = []; // { mat, origEmissive, origIntensity }
+let coverOverlayPulseActive = false; // true only while the Bab 4 emissive pulse is mutating materials
 
 const prefersReducedMotion =
   typeof window !== 'undefined' &&
@@ -87,26 +166,36 @@ async function init() {
   const canvas = document.getElementById('scene');
 
   renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.xr.enabled = true;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
+  // Fix overexposed / pure-white disc: filmic tone mapping rolls off hot highlights
+  // instead of clipping the brushed-gold metal to flat white at close AR range.
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 0.75;
 
   scene = new THREE.Scene();
-  camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.01, 50);
-  camera.position.set(0, 0.14, 1.55);
-  camera.lookAt(0, 0.14, 0);
+  camera = new THREE.PerspectiveCamera(READY_FOV, window.innerWidth / window.innerHeight, 0.01, 50);
+  camera.position.set(0, 0, READY_DISTANCE); // refined by frameLandingCraft() once the poster layout exists
 
   const pmrem = new THREE.PMREMGenerator(renderer);
   scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+  // Tone down global IBL further so it doesn't wash out the glb's own Punctual Lights
+  // contrast — the disc's two side lights should control contrast cleanly on their own.
+  scene.environmentIntensity = 0.16;
 
-  sparkRenderer = createSparkRenderer(renderer);
-  scene.add(sparkRenderer);
+  // Final Polish Pass: voyager_golden_record.glb now carries its own exported Blender
+  // Punctual Lights (Light / Point) for the dramatic two-side lighting — GLTFLoader imports
+  // KHR_lights_punctual automatically, so we only need a faint global fill from here on.
+  // Design Reference pass: Blender's two side lights now control contrast nearly on their
+  // own. The extra DirectionalLight is removed entirely; AmbientLight drops to 0.06; the
+  // camera-following fill is reduced to a bare minimum (<= 0.04) just so AR placements in a
+  // pitch-dark room never go fully black.
+  scene.add(new THREE.AmbientLight(0xffffff, 0.06));
 
-  const light = new THREE.DirectionalLight(0xffffff, 1.2);
-  light.position.set(0.5, 1, 0.3);
-  scene.add(light);
-  scene.add(new THREE.AmbientLight(0xffffff, 0.45));
+  cameraFillLight = new THREE.PointLight(0xffffff, 0.04, 5, 2);
+  scene.add(cameraFillLight);
 
   recordGroup = createPlaceholderRecord();
   recordGroup.visible = false;
@@ -122,7 +211,7 @@ async function init() {
   reticle = createReticle();
   scene.add(reticle);
 
-  scene.background = new THREE.Color(0x05070f);
+  scene.background = new THREE.Color(0x0b0e14);
   starfieldPoints = createDriftingStarfield();
   scene.add(starfieldPoints);
 
@@ -130,6 +219,10 @@ async function init() {
   window.addEventListener('pointermove', onPointerMove, { passive: true });
 
   wireUI();
+  const posterStage = document.getElementById('poster-stage');
+  if (posterStage && 'ResizeObserver' in window) {
+    new ResizeObserver(scheduleLandingFrame).observe(posterStage);
+  }
   const arSupportPromise = setupARSupport();
 
   // Startup telemetry loader: tracks asset loading + 2-rAF shader precompile
@@ -193,6 +286,7 @@ async function runStartupLoader(arSupportPromise) {
 
   // Reveal poster landing screen behind the fading loader
   showScreen('ready');
+  frameLandingCraft();
   if (landingCraft) {
     landingCraft.visible = true;
     setRadioRingsVisible(true);
@@ -221,19 +315,21 @@ function createPlaceholderRecord() {
   });
   const disc = new THREE.Mesh(discGeo, discMat);
   disc.name = 'Golden_Record_Disc';
-  disc.position.y = 0.08;
+  disc.position.y = 0.08; // hovers above its shadow Plane — no physical stand
   group.add(disc);
 
-  const standGeo = new THREE.CylinderGeometry(0.05, 0.07, 0.08, 32);
-  const standMat = new THREE.MeshStandardMaterial({
-    color: 0x333333,
-    metalness: 0.3,
-    roughness: 0.6,
+  // Shadow catcher only — matches voyager_golden_record.glb, which dropped the old
+  // "Stand_Base" pedestal in Blender in favour of the disc hovering above this "Plane".
+  const shadowGeo = new THREE.CircleGeometry(0.19, 48).rotateX(-Math.PI / 2);
+  const shadowMat = new THREE.MeshBasicMaterial({
+    color: 0x000000,
+    transparent: true,
+    opacity: 0.22,
+    depthWrite: false,
   });
-  const stand = new THREE.Mesh(standGeo, standMat);
-  stand.name = 'Stand_Base';
-  stand.position.y = 0.04;
-  group.add(stand);
+  const shadow = new THREE.Mesh(shadowGeo, shadowMat);
+  shadow.name = 'Plane';
+  group.add(shadow);
 
   group.userData.disc = disc;
   return group;
@@ -244,7 +340,7 @@ function createReticle() {
 
   const discGeo = new THREE.CircleGeometry(0.14, 48).rotateX(-Math.PI / 2);
   const discMat = new THREE.MeshBasicMaterial({
-    color: 0xf6c453,
+    color: 0xf2b84b, // phosphor amber reticle — matches --gold in style.css
     transparent: true,
     opacity: 0.16,
     side: THREE.DoubleSide,
@@ -273,7 +369,7 @@ function cacheRecordMaterials(root) {
 
   if (!recordWireMat) {
     recordWireMat = new THREE.MeshBasicMaterial({
-      color: 0xf6c453,
+      color: 0xf2b84b, // phosphor amber wireframe — matches --gold in style.css
       wireframe: true,
       transparent: true,
       opacity: 0.85,
@@ -340,6 +436,31 @@ async function loadRealRecordModel(manager) {
     }
     newGroup.userData.disc = disc;
 
+    // Tame the imported Blender Punctual Lights so they don't blow out the 0.28m metallic
+    // disc to pure white at close AR range — keep their two-side contrast, just much dimmer.
+    newGroup.traverse((obj) => {
+      if (obj.isLight) {
+        obj.intensity = Math.min(obj.intensity * 0.04, 1.2);
+        if ('decay' in obj) obj.decay = 2;
+      }
+    });
+
+    // Gold_Diagram (baked brushed scratches + engraved lines) should read cleanly at the
+    // new exposure without clipping to white — nudge its own material intensity down a touch
+    // if it carries emissive/env map intensity controls.
+    const goldDiagram = newGroup.getObjectByName('Gold_Diagram');
+    if (goldDiagram) {
+      goldDiagram.traverse((obj) => {
+        if (obj.isMesh && obj.material) {
+          const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+          mats.forEach((mat) => {
+            if ('envMapIntensity' in mat) mat.envMapIntensity = Math.min(mat.envMapIntensity ?? 1, 1);
+            if (mat.emissiveIntensity != null) mat.emissiveIntensity = Math.min(mat.emissiveIntensity, 1.2);
+          });
+        }
+      });
+    }
+
     newGroup.position.copy(recordGroup.position);
     newGroup.rotation.copy(recordGroup.rotation);
     newGroup.scale.copy(recordGroup.scale);
@@ -369,28 +490,19 @@ async function loadLandingCraft(manager) {
     const gltf = await loader.loadAsync(assetUrl('/models/Voyager.glb'));
     const model = gltf.scene;
 
-    // Compute unscaled bounds so we can derive both READY (~0.72m) and Desk (~0.38m) scales
+    // Size basis: READY (~0.72m on the longest axis) and Desk (~0.38m) scales.
     const box = new THREE.Box3().setFromObject(model);
     const size = new THREE.Vector3();
     box.getSize(size);
     const maxDim = Math.max(size.x, size.y, size.z) || 1;
-    landingCraftReadyScale = 0.72 / maxDim;
+    landingCraftBaseScale = 0.72 / maxDim;
+    landingCraftReadyScale = landingCraftBaseScale; // frameLandingCraft() refines this per screen
     landingCraftDeskScale = 0.38 / maxDim;
 
-    // Offset slightly toward the bus/dish so the dish anchors center-left while
-    // the long magnetometer boom sweeps diagonally across the upper-middle frame.
-    const center = new THREE.Vector3();
-    box.getCenter(center);
-    model.position.set(-center.x * 0.65, -1.45, -center.z * 0.45);
-
-    // Cinematic 3/4 poster flight basis:
-    // Dish (+Y local) faces upper-left & viewer; magnetometer boom (+Z local) sweeps diagonally upper-right.
-    const yDish = new THREE.Vector3(-0.42, 0.38, 0.82).normalize();
-    const zHint = new THREE.Vector3(0.84, 0.45, -0.25).normalize();
-    const xAxis = new THREE.Vector3().crossVectors(yDish, zHint).normalize();
-    const zBoom = new THREE.Vector3().crossVectors(xAxis, yDish).normalize();
-    const basisMat = new THREE.Matrix4().makeBasis(xAxis, yDish, zBoom);
-    landingCraftBaseQuat.setFromRotationMatrix(basisMat);
+    // Poster pose (dish upper-left, boom to lower-right), then centre the *posed* craft on the
+    // pivot so drift/sway rotates it about its visual centre instead of an arbitrary offset.
+    landingCraftBaseQuat.setFromRotationMatrix(buildPosterRotation());
+    craftFitPoints = centerCraftOnPivot(model, landingCraftBaseQuat);
 
     const pivot = new THREE.Group();
     pivot.name = 'Voyager_Poster_Pivot';
@@ -411,66 +523,281 @@ async function loadLandingCraft(manager) {
   }
 }
 
+function craftBasis(axisA, axisB) {
+  // Orthonormal basis whose first axis is A and whose second axis lies in the A-B plane.
+  const e1 = axisA.clone().normalize();
+  const e2 = axisB.clone().addScaledVector(e1, -axisB.dot(e1)).normalize();
+  const e3 = new THREE.Vector3().crossVectors(e1, e2);
+  return new THREE.Matrix4().makeBasis(e1, e2, e3);
+}
+
+function buildPosterRotation() {
+  // Rotation taking (local dish axis, local boom) onto (view dish axis, view boom).
+  const local = craftBasis(CRAFT_DISH_LOCAL, CRAFT_BOOM_LOCAL);
+  const view = craftBasis(CRAFT_DISH_VIEW, CRAFT_BOOM_VIEW);
+  return new THREE.Matrix4().multiplyMatrices(view, local.clone().transpose());
+}
+
+// Centres the posed bounding box on the pivot (by offsetting the model) and returns a decimated
+// copy of the posed, centred vertices for camera fitting.
+function centerCraftOnPivot(model, quat) {
+  model.updateMatrixWorld(true);
+  const v = new THREE.Vector3();
+  const posed = [];
+  const min = new THREE.Vector3(Infinity, Infinity, Infinity);
+  const max = new THREE.Vector3(-Infinity, -Infinity, -Infinity);
+
+  model.traverse((obj) => {
+    if (!obj.isMesh || obj.material?.name === 'clear') return; // 'clear' is an invisible helper cube
+    const attr = obj.geometry.getAttribute('position');
+    for (let i = 0; i < attr.count; i++) {
+      v.fromBufferAttribute(attr, i).applyMatrix4(obj.matrixWorld).applyQuaternion(quat);
+      min.min(v);
+      max.max(v);
+      posed.push(v.x, v.y, v.z);
+    }
+  });
+
+  const center = min.clone().add(max).multiplyScalar(0.5);
+  model.position.copy(center).negate().applyQuaternion(quat.clone().invert());
+
+  const total = posed.length / 3;
+  const stride = Math.max(1, Math.ceil(total / 6000));
+  const out = new Float32Array(Math.ceil(total / stride) * 3);
+  let n = 0;
+  for (let i = 0; i < total; i += stride) {
+    out[n++] = posed[i * 3] - center.x;
+    out[n++] = posed[i * 3 + 1] - center.y;
+    out[n++] = posed[i * 3 + 2] - center.z;
+  }
+  return out.subarray(0, n);
+}
+
+// Screen-space extents (CSS px, relative to the view centre, y up) of the craft at multiplier k.
+function measureCraftExtents(k, roll, tanHalf, aspect, W, H) {
+  const pts = craftFitPoints;
+  const s = landingCraftBaseScale * k;
+  const cos = Math.cos(roll);
+  const sin = Math.sin(roll);
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+  for (let i = 0; i < pts.length; i += 3) {
+    const px = pts[i] * s;
+    const py = pts[i + 1] * s;
+    const depth = READY_DISTANCE - pts[i + 2] * s;
+    if (depth < 0.3) return null; // would poke through the camera
+    const x = ((px * cos - py * sin) / depth / (tanHalf * aspect)) * (W / 2);
+    const y = ((px * sin + py * cos) / depth / tanHalf) * (H / 2);
+    if (x < minX) minX = x;
+    if (x > maxX) maxX = x;
+    if (y < minY) minY = y;
+    if (y > maxY) maxY = y;
+  }
+  return { minX, maxX, minY, maxY };
+}
+
+function scheduleLandingFrame() {
+  cancelAnimationFrame(landingFrameRaf);
+  landingFrameRaf = requestAnimationFrame(frameLandingCraft);
+}
+
+// Fits Voyager inside the open #poster-stage (the gap between the poster header and footer):
+// picks the view roll that lets the craft grow largest, then scales it to fill the stage and
+// shifts the projection so it is centred there. Runs on load, resize and stage size changes.
+function frameLandingCraft() {
+  if (!landingCraft || !craftFitPoints || isARMode || !sm.is(STATE.READY)) return;
+
+  const W = window.innerWidth;
+  const H = window.innerHeight;
+  if (W <= 0 || H <= 0) return;
+
+  const stage = document.getElementById('poster-stage');
+  let rect = stage ? stage.getBoundingClientRect() : null;
+  if (!rect || rect.width < 40 || rect.height < 40) {
+    rect = { left: 0, top: H * 0.2, width: W, height: H * 0.45 }; // screen hidden: sane fallback
+  }
+
+  const aspect = W / H;
+  const tanHalf = Math.tan(THREE.MathUtils.degToRad(READY_FOV / 2));
+  const maxW = rect.width * READY_FIT_MARGIN;
+  const maxH = rect.height * READY_FIT_MARGIN;
+  const fits = (e) => e && e.maxX - e.minX <= maxW && e.maxY - e.minY <= maxH;
+
+  let best = null;
+  for (const roll of READY_ROLL_CANDIDATES) {
+    let lo = 0.2;
+    let hi = 8;
+    for (let i = 0; i < 26; i++) {
+      const mid = (lo + hi) / 2;
+      if (fits(measureCraftExtents(mid, roll, tanHalf, aspect, W, H))) lo = mid;
+      else hi = mid;
+    }
+    if (!best || lo > best.k * 1.02) best = { k: lo, roll }; // prefer the flatter pose unless clearly bigger
+  }
+
+  const e = measureCraftExtents(best.k, best.roll, tanHalf, aspect, W, H);
+  if (!e) return;
+  const shiftX = rect.left + rect.width / 2 - (W / 2 + (e.minX + e.maxX) / 2);
+  const shiftY = rect.top + rect.height / 2 - (H / 2 - (e.minY + e.maxY) / 2);
+
+  landingCraftReadyScale = landingCraftBaseScale * best.k;
+  landingCraft.scale.setScalar(landingCraftReadyScale);
+
+  camera.fov = READY_FOV;
+  camera.aspect = aspect;
+  camera.position.set(0, 0, READY_DISTANCE);
+  camera.rotation.set(0, 0, -best.roll); // tilting the view by -roll tilts the craft by +roll
+  camera.setViewOffset(W, H, -shiftX, -shiftY, W, H);
+  camera.updateProjectionMatrix();
+}
+
 function cacheCraftMaterials(root) {
   craftMaterials.length = 0;
   if (!craftWireMat) {
     craftWireMat = new THREE.MeshBasicMaterial({
-      color: 0xf6c453,
+      color: 0xf2b84b, // phosphor amber wireframe — matches --gold in style.css
       wireframe: true,
       transparent: true,
       opacity: 0.82,
+      depthWrite: false,
     });
   }
 
   root.traverse((obj) => {
     if (!obj.isMesh || !obj.material) return;
+    if (obj.userData.isCraftOverlay) return; // never re-process an overlay mesh as a source mesh
     if (Array.isArray(obj.material)) return;
     const orig = obj.material;
     const flat = new THREE.MeshBasicMaterial({
       color: orig.color ? orig.color.clone() : new THREE.Color(0xd8dde6),
       map: orig.map || null,
-      transparent: Boolean(orig.transparent),
+      transparent: true, // permanent: only its opacity is animated, so it never needs a program rebuild
       opacity: orig.opacity ?? 1,
       side: orig.side ?? THREE.FrontSide,
+      depthWrite: false,
     });
+
+    // Overlay mesh (same geometry, child of obj so it inherits its transform) used only
+    // during a stage crossfade so two materials can be visible — and blended — at once.
+    const overlay = new THREE.Mesh(obj.geometry, flat);
+    overlay.renderOrder = (obj.renderOrder || 0) + 1;
+    overlay.visible = false;
+    overlay.userData.isCraftOverlay = true;
+    overlay.matrixAutoUpdate = false; // identity local transform; never needs recomputing
+    obj.add(overlay);
+
     craftMaterials.push({
       mesh: obj,
       orig,
       origTransparent: Boolean(orig.transparent),
       origOpacity: orig.opacity ?? 1,
+      wireBaseOpacity: 0.82,
+      flatBaseOpacity: orig.opacity ?? 1,
+      origBaseOpacity: orig.opacity ?? 1,
       wire: craftWireMat,
       flat,
+      overlay,
     });
   });
 }
 
 function applyCraftMaterialStage(stage) {
   // stage: 1 = gold wireframe, 2 = flat unlit, 3 = full PBR
+  // One-shot helper (state transitions only). It never touches `transparent`;
+  // see setCraftFadeEnabled() for that.
   craftMaterials.forEach((entry) => {
-    if (stage === 1) entry.mesh.material = entry.wire;
-    else if (stage === 2) entry.mesh.material = entry.flat;
-    else entry.mesh.material = entry.orig;
+    entry.overlay.visible = false;
+    if (stage === 1) {
+      entry.wire.opacity = entry.wireBaseOpacity;
+      entry.mesh.material = entry.wire;
+    } else if (stage === 2) {
+      entry.flat.opacity = entry.flatBaseOpacity;
+      entry.mesh.material = entry.flat;
+    } else {
+      entry.orig.opacity = entry.origBaseOpacity;
+      entry.mesh.material = entry.orig;
+    }
   });
 }
 
+// Flips the PBR materials' `transparent` flag. Changing it alters the shader program
+// (the OPAQUE define), so it needs `needsUpdate = true` and must NEVER run per frame.
+// Call with `true` once when a fade begins and with `false` once when it ends; both calls
+// are idempotent and only rebuild materials whose flag actually changes.
+function setCraftFadeEnabled(on) {
+  craftMaterials.forEach((entry) => {
+    const target = on ? true : entry.origTransparent;
+    if (entry.orig.transparent !== target) {
+      entry.orig.transparent = target;
+      entry.orig.needsUpdate = true;
+    }
+  });
+}
+
+// Smooth opacity crossfade across the 3 stages (wireframe -> flat unlit -> full PBR) instead
+// of an instant material swap. `progress` is the eased 0..1 position within stage 1.
+// Per-frame safe: only assigns opacities, materials and overlay visibility. Requires
+// setCraftFadeEnabled(true) to have been called at the start of the sequence.
+function applyCraftMaterialBlend(progress) {
+  let phase = 'wire';
+  let mix = 0;
+  if (progress <= 0.26) {
+    phase = 'wire';
+  } else if (progress < 0.42) {
+    phase = 'wire-to-flat';
+    mix = smoothstep(0.26, 0.42, progress);
+  } else if (progress <= 0.62) {
+    phase = 'flat';
+  } else if (progress < 0.80) {
+    phase = 'flat-to-full';
+    mix = smoothstep(0.62, 0.80, progress);
+  } else {
+    phase = 'full';
+  }
+
+  craftMaterials.forEach((entry) => {
+    if (phase === 'wire') {
+      entry.wire.opacity = entry.wireBaseOpacity;
+      entry.mesh.material = entry.wire;
+      entry.overlay.visible = false;
+    } else if (phase === 'wire-to-flat') {
+      const overlayOpacity = (1 - mix) * entry.wireBaseOpacity;
+      entry.flat.opacity = mix * entry.flatBaseOpacity;
+      entry.wire.opacity = overlayOpacity;
+      entry.mesh.material = entry.flat;
+      entry.overlay.material = entry.wire;
+      entry.overlay.visible = overlayOpacity > 0;
+    } else if (phase === 'flat') {
+      entry.flat.opacity = entry.flatBaseOpacity;
+      entry.mesh.material = entry.flat;
+      entry.overlay.visible = false;
+    } else if (phase === 'flat-to-full') {
+      const overlayOpacity = (1 - mix) * entry.flatBaseOpacity;
+      entry.orig.opacity = mix * entry.origBaseOpacity;
+      entry.flat.opacity = overlayOpacity;
+      entry.mesh.material = entry.orig;
+      entry.overlay.material = entry.flat;
+      entry.overlay.visible = overlayOpacity > 0;
+    } else {
+      entry.orig.opacity = entry.origBaseOpacity;
+      entry.mesh.material = entry.orig;
+      entry.overlay.visible = false;
+    }
+  });
+}
+
+// Per-frame safe: only animates `opacity`. The caller must have enabled
+// setCraftFadeEnabled(true) beforehand for alpha < 1 to actually blend.
 function setCraftOpacity(alpha) {
   const clamped = Math.max(0, Math.min(1, alpha));
-  const fading = clamped < 0.99;
   craftMaterials.forEach((entry) => {
-    const mat = entry.orig;
-    const targetTransparent = fading ? true : entry.origTransparent;
-    if (mat.transparent !== targetTransparent) {
-      mat.transparent = targetTransparent;
-      mat.needsUpdate = true;
-    }
-    mat.opacity = entry.origOpacity * clamped;
+    entry.orig.opacity = entry.origOpacity * clamped;
   });
 }
 
 function attachRadioSignalRings(craftModel) {
   radioSignalRings.length = 0;
   const ringGeo = new THREE.RingGeometry(0.92, 1.0, 48).rotateX(-Math.PI / 2);
-  const colors = [0xf6c453, 0x6cd4ff, 0xf6c453];
+  const colors = [0xf2b84b, 0x6cd4ff, 0xf2b84b]; // phosphor amber + cyan, matches --gold/--cyan
   for (let i = 0; i < 3; i++) {
     const mat = new THREE.MeshBasicMaterial({
       color: colors[i],
@@ -513,8 +840,10 @@ async function setupARSupport() {
 
   renderer.xr.addEventListener('sessionstart', () => {
     isStartingAR = false;
+    camera.clearViewOffset();
     showScreen('scanning');
     sm.transition(STATE.SCANNING);
+    document.getElementById('btn-exit-ar-hud')?.classList.remove('hidden'); // AR-only control
     if (landingCraft) {
       landingCraft.visible = false;
       setRadioRingsVisible(false);
@@ -526,11 +855,16 @@ async function setupARSupport() {
   renderer.xr.addEventListener('sessionend', () => {
     isARMode = false;
     isStartingAR = false;
+    // The XR session has already ended, so its native handles are dead: only drop the JS
+    // references. Never call hitTestSource.cancel() / anchoredSpace.delete() here.
     hitTestSourceRequested = false;
     hitTestSource = null;
     placementGeneration++;
-    if (anchoredSpace?.delete) anchoredSpace.delete();
     anchoredSpace = null;
+    document.getElementById('btn-exit-ar-hud')?.classList.add('hidden');
+
+    recordDragActive = false;
+    tapRotateActive = false;
 
     cancelMaterializing();
     recordGroup.visible = false;
@@ -541,13 +875,15 @@ async function setupARSupport() {
     hideExploringUI();
     restoreCoverOverlay();
 
-    scene.background = new THREE.Color(0x05070f);
+    scene.background = new THREE.Color(0x0b0e14);
     if (starfieldPoints) starfieldPoints.visible = true;
-    camera.position.set(0, 0.14, 1.55);
-    camera.lookAt(0, 0.14, 0);
-
     sm.transition(STATE.READY);
     showScreen('ready');
+    frameLandingCraft(); // restores the READY camera (fov, roll, view offset) after AR/desktop use
+
+    // XR is no longer presenting, so one deferred resize is safe; this re-syncs the canvas
+    // to the final (bars-restored) viewport without touching it mid-exit.
+    requestAnimationFrame(() => onResize());
   });
 }
 
@@ -577,6 +913,12 @@ function startDesktopFallback() {
   isARMode = false;
   showScreen(null);
 
+  // Leave the READY poster camera (telephoto, rolled, view-offset) for the normal desk camera.
+  camera.clearViewOffset();
+  camera.fov = 60;
+  camera.rotation.set(0, 0, 0);
+  camera.updateProjectionMatrix();
+
   if (!controls) {
     controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
@@ -589,7 +931,7 @@ function startDesktopFallback() {
   controls.target.set(0, 0.22, 0);
   controls.update();
 
-  scene.background = new THREE.Color(0x05070f);
+  scene.background = new THREE.Color(0x0b0e14);
   if (starfieldPoints) starfieldPoints.visible = true;
   placeRecordAt(new THREE.Vector3(0, 0, 0));
 }
@@ -600,11 +942,18 @@ function onPointerMove(e) {
   pointerTarget.y = (e.clientY / window.innerHeight) * 2 - 1;
 }
 
+// PointsMaterial's size attenuation uses (drawing-buffer height / 2); keep that in sync on resize.
+function updateStarfieldScale() {
+  if (!starMat || !renderer) return;
+  renderer.getDrawingBufferSize(_drawSize);
+  starMat.uniforms.uScale.value = _drawSize.y * 0.5;
+}
+
 function createDriftingStarfield() {
-  const count = 720;
+  const count = STAR_COUNT;
   const positions = new Float32Array(count * 3);
   const colors = new Float32Array(count * 3);
-  starSpeeds = new Float32Array(count);
+  const speeds = new Float32Array(count);
 
   const palette = [
     new THREE.Color(0xffffff),
@@ -615,12 +964,12 @@ function createDriftingStarfield() {
   for (let i = 0; i < count; i++) {
     // 3 depth layers: far, mid, near
     const layer = i % 3;
-    const z = -14 + Math.random() * 15.5;
-    positions[i * 3] = (Math.random() - 0.5) * 12;
+    const z = STAR_Z_MIN + Math.random() * STAR_DEPTH;
+    positions[i * 3] = (Math.random() - 0.5) * 16;
     positions[i * 3 + 1] = (Math.random() - 0.5) * 9;
     positions[i * 3 + 2] = z;
 
-    starSpeeds[i] = layer === 0 ? 0.12 : layer === 1 ? 0.26 : 0.44;
+    speeds[i] = layer === 0 ? 0.12 : layer === 1 ? 0.26 : 0.44;
 
     const c = palette[i % palette.length];
     const brightness = 0.45 + Math.random() * 0.55;
@@ -631,7 +980,8 @@ function createDriftingStarfield() {
 
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  geo.setAttribute('aColor', new THREE.BufferAttribute(colors, 3));
+  geo.setAttribute('aSpeed', new THREE.BufferAttribute(speeds, 1));
 
   const spriteCanvas = document.createElement('canvas');
   spriteCanvas.width = spriteCanvas.height = 32;
@@ -646,33 +996,32 @@ function createDriftingStarfield() {
   const spriteTex = new THREE.CanvasTexture(spriteCanvas);
   spriteTex.colorSpace = THREE.SRGBColorSpace;
 
-  const mat = new THREE.PointsMaterial({
-    size: 0.048,
-    map: spriteTex,
-    vertexColors: true,
+  starMat = new THREE.ShaderMaterial({
+    uniforms: {
+      uTime: { value: 0 },
+      uSize: { value: 0.048 },
+      uScale: { value: 1 },
+      uZMin: { value: STAR_Z_MIN },
+      uDepth: { value: STAR_DEPTH },
+      uMap: { value: spriteTex },
+      uOpacity: { value: 0.9 },
+    },
+    vertexShader: STAR_VERT,
+    fragmentShader: STAR_FRAG,
     transparent: true,
-    opacity: 0.9,
     depthWrite: false,
-    sizeAttenuation: true,
   });
+  updateStarfieldScale();
 
-  const points = new THREE.Points(geo, mat);
+  const points = new THREE.Points(geo, starMat);
   points.name = 'Drifting_Starfield';
   return points;
 }
 
-function updateStarfield(delta) {
-  if (!starfieldPoints || !starSpeeds || prefersReducedMotion) return;
-  const posAttr = starfieldPoints.geometry.getAttribute('position');
-  const arr = posAttr.array;
-  for (let i = 0; i < starSpeeds.length; i++) {
-    const idx = i * 3 + 2;
-    arr[idx] += starSpeeds[i] * delta;
-    if (arr[idx] > 1.5) {
-      arr[idx] = -14.0;
-    }
-  }
-  posAttr.needsUpdate = true;
+// Stars drift entirely in the vertex shader; the CPU only publishes the clock.
+function updateStarfield(elapsed) {
+  if (!starMat || prefersReducedMotion) return;
+  starMat.uniforms.uTime.value = elapsed;
 }
 
 /* ------------------------------ Main Loop -------------------------------- */
@@ -688,6 +1037,8 @@ function animate(_, frame) {
     if (!hitTestSourceRequested) {
       session.requestReferenceSpace('viewer').then((viewerSpace) => {
         session.requestHitTestSource({ space: viewerSpace }).then((source) => {
+          // Session may have ended while this was pending: never keep a dead source around.
+          if (!isARMode || renderer.xr.getSession() !== session) return;
           hitTestSource = source;
         });
       });
@@ -705,11 +1056,11 @@ function animate(_, frame) {
         const pose = hit.getPose(referenceSpace);
         const p = pose.transform.position;
 
-        const target = new THREE.Vector3(p.x, p.y, p.z);
+        _hitTarget.set(p.x, p.y, p.z);
         if (!reticle.visible) {
-          reticle.position.copy(target);
+          reticle.position.copy(_hitTarget);
         } else {
-          reticle.position.lerp(target, 0.25);
+          reticle.position.lerp(_hitTarget, 0.25);
         }
         // Geometry already bakes rotateX(-Math.PI/2); do not double-rotate.
         reticle.rotation.set(0, 0, 0);
@@ -717,10 +1068,15 @@ function animate(_, frame) {
         reticle.updateMatrix();
 
         reticle.userData.lastHit = hit;
+        lastHitTimestamp = performance.now();
         if (btnPlace) btnPlace.disabled = false;
       } else {
-        reticle.visible = false;
-        if (btnPlace) btnPlace.disabled = true;
+        // ~600ms grace period: ignore a 1-frame tracking flicker instead of immediately
+        // hiding the reticle / disabling placement.
+        if (performance.now() - lastHitTimestamp > HIT_TEST_GRACE_MS) {
+          reticle.visible = false;
+          if (btnPlace) btnPlace.disabled = true;
+        }
       }
     } else if (btnPlace && sm.is(STATE.SCANNING)) {
       btnPlace.disabled = true;
@@ -738,14 +1094,17 @@ function animate(_, frame) {
     controls.update();
   }
 
+  if (cameraFillLight) {
+    cameraFillLight.position.copy(camera.position);
+  }
+
   if (starfieldPoints && starfieldPoints.visible) {
-    updateStarfield(delta);
+    updateStarfield(elapsed);
   }
 
   if (landingCraft && sm.is(STATE.READY)) {
     landingCraft.visible = true;
     landingCraft.scale.setScalar(landingCraftReadyScale);
-    setRadioRingsVisible(true);
 
     // Smooth pointer parallax + slow weightless interstellar drift (no turntable spin)
     pointerCurrent.lerp(pointerTarget, Math.min(delta * 3.0, 1));
@@ -786,6 +1145,13 @@ function animate(_, frame) {
     recordGroup.userData.disc.rotation.y += delta * 0.06;
   }
 
+  if (tapRotateActive) {
+    tapRotateElapsed += delta;
+    const t = Math.min(tapRotateElapsed / RECORD_TAP_ROTATE_DURATION, 1);
+    recordGroup.rotation.y = tapRotateStartY + (tapRotateTargetY - tapRotateStartY) * easeOutCubic(t);
+    if (t >= 1) tapRotateActive = false;
+  }
+
   if (auraMesh) {
     auraMesh.recolor.lerp(auraTargetColor, Math.min(delta * 2.5, 1));
     if (!prefersReducedMotion) {
@@ -807,9 +1173,14 @@ function animate(_, frame) {
 
 /* ------------------------- 3-Stage Materialization ----------------------- */
 
+// Final Polish Pass: ~5.0s total (was 3.8s) so the wireframe → flat → full crossfade reads
+// clearly instead of snapping between stages.
+const MATERIALIZE_STAGE1_DURATION = 3.0; // craft wire -> flat -> full crossfade
+const MATERIALIZE_STAGE2_DURATION = 2.0; // craft fades out while the record scales in
+
 function updateMaterialization(delta) {
-  const stage1Duration = prefersReducedMotion ? 0.35 : 2.2;
-  const stage2Duration = prefersReducedMotion ? 0.35 : 1.6;
+  const stage1Duration = prefersReducedMotion ? 0.35 : MATERIALIZE_STAGE1_DURATION;
+  const stage2Duration = prefersReducedMotion ? 0.35 : MATERIALIZE_STAGE2_DURATION;
   const totalDuration = stage1Duration + stage2Duration;
   materializingElapsed += delta;
 
@@ -820,7 +1191,6 @@ function updateMaterialization(delta) {
 
     if (landingCraft) {
       landingCraft.visible = true;
-      setRadioRingsVisible(false);
       landingCraft.scale.setScalar(landingCraftDeskScale);
       landingCraft.position.set(
         materializingOrigin.x,
@@ -828,33 +1198,26 @@ function updateMaterialization(delta) {
         materializingOrigin.z,
       );
       landingCraft.quaternion.copy(landingCraftBaseQuat);
-      setCraftOpacity(1);
 
-      if (p1 < 0.34) {
-        if (materializingStage !== 1) {
-          materializingStage = 1;
-          applyCraftMaterialStage(1);
-        }
-      } else if (p1 < 0.68) {
-        if (materializingStage !== 2) {
-          materializingStage = 2;
-          applyCraftMaterialStage(2);
-        }
-      } else {
-        if (materializingStage !== 3) {
-          materializingStage = 3;
-          applyCraftMaterialStage(3);
-        }
-      }
+      // Smooth opacity crossfade (wireframe overlay -> flat unlit -> full PBR metallic)
+      // instead of an instant material swap at fixed thresholds.
+      applyCraftMaterialBlend(smoothstep(0, 1, p1));
+      materializingStage = p1 < 0.42 ? 1 : p1 < 0.80 ? 2 : 3;
     }
   } else {
-    // Stage 2 (2.2s - 3.8s): Voyager fades & drifts away while Golden Record scales 0.25 -> 1.0
+    // Stage 2: Voyager fades & drifts away while Golden Record scales 0.25 -> 1.0
     const p2 = Math.min((materializingElapsed - stage1Duration) / stage2Duration, 1);
 
     if (landingCraft) {
       landingCraft.visible = p2 < 0.95;
-      applyCraftMaterialStage(3);
-      setCraftOpacity(1 - easeInQuad(p2));
+      if (materializingStage !== 4) {
+        // One-shot Stage 2 setup (also covers "Lewati Intro" jumping straight here):
+        // enable transparency once, swap to the PBR material, hide any crossfade overlay.
+        materializingStage = 4;
+        setCraftFadeEnabled(true);
+        applyCraftMaterialStage(3);
+      }
+      setCraftOpacity(1 - easeInQuad(p2)); // only mat.opacity changes per frame
       landingCraft.position.set(
         materializingOrigin.x + 0.04 * p2,
         materializingOrigin.y + 0.24 + 0.16 * p2,
@@ -887,9 +1250,20 @@ function updateMaterialization(delta) {
   }
 }
 
+// Compact "Lewati Intro" HUD button: jumps straight to the end of the ~5s materialization
+// animation instead of waiting it out.
+function skipMaterializationIntro() {
+  if (!materializingActive) return;
+  const stage1Duration = prefersReducedMotion ? 0.35 : MATERIALIZE_STAGE1_DURATION;
+  const stage2Duration = prefersReducedMotion ? 0.35 : MATERIALIZE_STAGE2_DURATION;
+  materializingElapsed = stage1Duration + stage2Duration;
+  updateMaterialization(0);
+}
+
 function resetLandingCraft() {
   if (!landingCraft) return;
   applyCraftMaterialStage(3);
+  setCraftFadeEnabled(false); // restore entry.origTransparent once (no-op if already restored)
   setCraftOpacity(1);
   landingCraft.scale.setScalar(landingCraftReadyScale);
   landingCraft.position.copy(landingCraftReadyPos);
@@ -918,8 +1292,10 @@ function cancelMaterializing() {
   const vignette = document.getElementById('vignette');
   if (vignette) {
     vignette.classList.remove('active');
+    vignette.classList.remove('settled');
     vignette.classList.add('hidden');
   }
+  document.getElementById('btn-skip-intro')?.classList.add('hidden');
   resetLandingCraft();
   if (landingCraft) {
     landingCraft.visible = sm.is(STATE.READY);
@@ -970,8 +1346,6 @@ function updateOutro(delta) {
   // Brief Voyager.glb silhouette gliding away into the stars alongside the "Terima Kasih" hologram
   if (landingCraft) {
     landingCraft.visible = progress < 0.98;
-    setRadioRingsVisible(false);
-    applyCraftMaterialStage(3);
     landingCraft.scale.setScalar(landingCraftDeskScale * 0.72);
     landingCraft.quaternion.copy(landingCraftBaseQuat);
     landingCraft.position.set(
@@ -996,6 +1370,11 @@ function easeOutCubic(t) {
 
 function easeInQuad(t) {
   return t * t;
+}
+
+function smoothstep(edge0, edge1, x) {
+  const t = THREE.MathUtils.clamp((x - edge0) / (edge1 - edge0), 0, 1);
+  return t * t * (3 - 2 * t);
 }
 
 /* --------------------------- Placement / Confirm ------------------------- */
@@ -1029,7 +1408,10 @@ function attemptPlacement() {
 
 function placeRecordAt(position) {
   recordGroup.position.copy(position);
-  recordGroup.rotation.set(0, recordGroup.rotation.y, 0); // upright Y-axis lock
+  // Auto-face the user at spawn: yaw the disc toward the camera instead of keeping
+  // whatever rotation it last had.
+  const facingYaw = Math.atan2(camera.position.x - position.x, camera.position.z - position.z);
+  recordGroup.rotation.set(0, facingYaw, 0); // upright Y-axis lock
   recordGroup.visible = true;
   reticle.visible = false;
 
@@ -1041,12 +1423,10 @@ function placeRecordAt(position) {
 function wireUI() {
   document.getElementById('btn-reset').addEventListener('click', resetPlacement);
 
-  document.getElementById('btn-exit-ar').addEventListener('click', () => {
-    const session = renderer.xr.getSession();
-    if (session) session.end();
-  });
+  document.getElementById('btn-exit-ar').addEventListener('click', exitAR);
+  document.getElementById('btn-exit-ar-hud').addEventListener('click', exitAR);
 
-  document.querySelectorAll('.btn-dot').forEach((btn) => {
+  document.querySelectorAll('.btn-module').forEach((btn) => {
     btn.addEventListener('click', () => {
       const targetMod = Number(btn.dataset.module);
       if (sm.is(STATE.OUTRO)) {
@@ -1082,6 +1462,69 @@ function wireUI() {
 
   btnPlace = document.getElementById('btn-place');
   btnPlace.addEventListener('click', attemptPlacement);
+
+  wireRecordRotationControls();
+  document.getElementById('btn-skip-intro').addEventListener('click', skipMaterializationIntro);
+}
+
+function rotateRecordBy(delta) {
+  if (!recordGroup) return;
+  tapRotateActive = false; // a manual nudge (button or drag) cancels any in-flight tap ease
+  recordGroup.rotation.y += delta;
+}
+
+function wireRecordRotationControls() {
+  const btnLeft = document.getElementById('btn-rotate-left');
+  const btnRight = document.getElementById('btn-rotate-right');
+  if (btnLeft) btnLeft.addEventListener('click', () => rotateRecordBy(-RECORD_ROTATE_STEP));
+  if (btnRight) btnRight.addEventListener('click', () => rotateRecordBy(RECORD_ROTATE_STEP));
+
+  // Touch-to-rotate anywhere on the empty AR camera screen: a horizontal drag spins the
+  // disc, and a quick tap (< 6px of movement) nudges it by 45°. Listens on `window` rather
+  // than `#overlay` so it works over the live camera feed, but is gated to
+  // `isARMode && (EXPLORING || OUTRO)` so Desktop OrbitControls stays completely unaffected.
+  const canDragInAR = () => isARMode && (sm.is(STATE.EXPLORING) || sm.is(STATE.OUTRO));
+  const isHudTarget = (target) => Boolean(target?.closest?.('button, .story-dock, .hud-top-left'));
+
+  window.addEventListener('pointerdown', (e) => {
+    if (!canDragInAR()) return;
+    if (isHudTarget(e.target)) return;
+    recordDragActive = true;
+    recordDragLastX = e.clientX;
+    recordDragDistance = 0;
+    tapRotateActive = false; // a fresh touch cancels any in-flight tap-rotate ease
+  }, { passive: true });
+
+  window.addEventListener('pointermove', (e) => {
+    if (!recordDragActive) return;
+    if (!canDragInAR()) { recordDragActive = false; return; }
+    const dx = e.clientX - recordDragLastX;
+    recordDragLastX = e.clientX;
+    recordDragDistance += Math.abs(dx);
+    rotateRecordBy(dx * RECORD_DRAG_SENSITIVITY);
+  }, { passive: true });
+
+  window.addEventListener('pointerup', (e) => {
+    if (!recordDragActive) return;
+    recordDragActive = false;
+    if (!canDragInAR() || isHudTarget(e.target)) return;
+    if (recordDragDistance < RECORD_TAP_MAX_DRAG_PX) {
+      startTapRotate(RECORD_TAP_ROTATE_STEP);
+    }
+  }, { passive: true });
+
+  ['pointercancel', 'pointerleave'].forEach((evt) => {
+    window.addEventListener(evt, () => {
+      recordDragActive = false;
+    }, { passive: true });
+  });
+}
+
+function startTapRotate(delta) {
+  tapRotateActive = true;
+  tapRotateElapsed = 0;
+  tapRotateStartY = recordGroup.rotation.y;
+  tapRotateTargetY = recordGroup.rotation.y + delta;
 }
 
 function toggleMute() {
@@ -1101,10 +1544,35 @@ function toggleMute() {
   }
 }
 
+let isExitingAR = false;
+
+// Clean user-initiated exit (HUD "KELUAR AR" buttons) so nobody has to rely on Android's Back gesture.
+async function exitAR() {
+  if (isExitingAR) return;
+  const session = renderer.xr.getSession();
+  if (!session) return;
+  isExitingAR = true;
+  const exitBtns = document.querySelectorAll('#btn-exit-ar, #btn-exit-ar-hud');
+  exitBtns.forEach((b) => { b.disabled = true; });
+  try {
+    placementGeneration++; // invalidate any in-flight createAnchor() promise
+    clearPlaybackTimers();
+    stopModuleAudio();
+    try { anchoredSpace?.delete?.(); } catch {} // session still active: safe to release
+    anchoredSpace = null;
+    await renderer.xr.getSession()?.end(); // sessionend handler does the rest of the cleanup
+  } catch (err) {
+    console.warn('Gagal menutup sesi AR:', err); // e.g. already ended natively
+  } finally {
+    isExitingAR = false;
+    exitBtns.forEach((b) => { b.disabled = false; });
+  }
+}
+
 function resetPlacement() {
   placementGeneration++;
   cancelMaterializing();
-  if (anchoredSpace?.delete) anchoredSpace.delete();
+  try { anchoredSpace?.delete?.(); } catch {} // session is still active here, so this is safe
   anchoredSpace = null;
 
   clearPlaybackTimers();
@@ -1153,6 +1621,7 @@ function onEnterReady() {
 
 function onEnterScanning() {
   document.getElementById('btn-reset').classList.add('hidden');
+  lastHitTimestamp = 0; // fresh scan session: no stale grace period carried over
   if (landingCraft) {
     landingCraft.visible = false;
     setRadioRingsVisible(false);
@@ -1166,9 +1635,13 @@ function onEnterMaterializing() {
   hologram.reset();
 
   const vignette = document.getElementById('vignette');
-  vignette.classList.remove('hidden');
-  // Next rAF so CSS transition animates smoothly from transparent -> 0.62
+  vignette.classList.remove('hidden', 'settled');
+  // Next rAF so CSS transition animates smoothly from transparent -> ~0.72 at the edges
   requestAnimationFrame(() => vignette.classList.add('active'));
+
+  if (!prefersReducedMotion) {
+    document.getElementById('btn-skip-intro')?.classList.remove('hidden');
+  }
 
   outroActive = false;
   if (recordWireMat) recordWireMat.opacity = 0.85;
@@ -1203,16 +1676,20 @@ function onEnterMaterializing() {
     landingCraft.quaternion.copy(landingCraftBaseQuat);
     setCraftOpacity(1);
     applyCraftMaterialStage(1);
+    setCraftFadeEnabled(true); // once: stage 1 blend + stage 2 fade only animate opacity
   }
 }
 
 function onEnterExploring() {
   const vignette = document.getElementById('vignette');
   vignette.classList.remove('active');
-  setTimeout(() => {
-    if (sm.is(STATE.EXPLORING)) vignette.classList.add('hidden');
-  }, prefersReducedMotion ? 50 : 1000);
+  // Settle to the steady, lighter room-darkening level for the rest of the exploring state
+  // (kept, not hidden, so gold & holograms keep popping against a real AR room).
+  vignette.classList.remove('hidden');
+  vignette.classList.add('settled');
+  document.getElementById('btn-skip-intro')?.classList.add('hidden');
 
+  if (landingCraft) setRadioRingsVisible(false);
   showScreen('exploring');
   document.getElementById('btn-reset').classList.remove('hidden');
   if (skipPrologOnExplore) {
@@ -1235,7 +1712,7 @@ function onEnterOutro() {
   document.getElementById('story-title').textContent = OUTRO.title;
   document.getElementById('btn-next').textContent = 'Mulai Ulang Kisah ⟲';
 
-  document.querySelectorAll('.btn-dot').forEach((b) => {
+  document.querySelectorAll('.btn-module').forEach((b) => {
     b.classList.remove('active');
     b.removeAttribute('aria-current');
   });
@@ -1258,6 +1735,13 @@ function onEnterOutro() {
   outroElapsed = 0;
   outroStage = 0;
   outroActive = true;
+
+  // One-shot Voyager silhouette setup: no per-frame material or ring-visibility work.
+  if (landingCraft) {
+    setRadioRingsVisible(false);
+    setCraftFadeEnabled(true);
+    applyCraftMaterialStage(3);
+  }
 }
 
 function restartFromOutro(moduleId) {
@@ -1289,15 +1773,15 @@ function hideExploringUI() {
 
 function showPrologWelcome() {
   currentModule = null;
-  document.documentElement.style.setProperty('--accent', '#F6C453');
-  auraTargetColor.set('#F6C453');
+  document.documentElement.style.setProperty('--accent', '#F2B84B');
+  auraTargetColor.set('#F2B84B');
   restoreCoverOverlay();
 
   document.getElementById('story-progress').textContent = 'PROLOG';
   document.getElementById('story-title').textContent = PROLOG.welcomeTitle;
   document.getElementById('btn-next').textContent = 'Mulai Kisah: Bab 1 →';
 
-  document.querySelectorAll('.btn-dot').forEach((b) => {
+  document.querySelectorAll('.btn-module').forEach((b) => {
     b.classList.remove('active');
     b.removeAttribute('aria-current');
   });
@@ -1330,7 +1814,7 @@ function activateModule(id) {
       ? 'Lanjut: Bab Berikutnya →'
       : 'Akhiri Perjalanan →';
 
-  document.querySelectorAll('.btn-dot').forEach((btn) => {
+  document.querySelectorAll('.btn-module').forEach((btn) => {
     const active = Number(btn.dataset.module) === id;
     btn.classList.toggle('active', active);
     if (active) btn.setAttribute('aria-current', 'step');
@@ -1435,19 +1919,21 @@ function syncMediaAtTime(mod, elapsedSec) {
 function updateCoverOverlayPulse(elapsed) {
   if (coverOverlayMaterials.length === 0) return;
   const active = sm.is(STATE.EXPLORING) && currentModule === 4;
-  coverOverlayMaterials.forEach(({ mat, origEmissive, origIntensity }) => {
-    if (active) {
-      const pulse = 0.5 + 0.5 * Math.sin(elapsed * 3.2);
-      mat.emissive.setHex(0xffd97d);
-      mat.emissiveIntensity = origIntensity + 1.9 * pulse;
-    } else {
-      mat.emissive.copy(origEmissive);
-      mat.emissiveIntensity = origIntensity;
-    }
+  if (!active) {
+    // Reset emissive state once when leaving Bab 4, then do nothing in READY / SCANNING / Bab 1-3.
+    if (coverOverlayPulseActive) restoreCoverOverlay();
+    return;
+  }
+  coverOverlayPulseActive = true;
+  const pulse = 0.5 + 0.5 * Math.sin(elapsed * 3.2);
+  coverOverlayMaterials.forEach(({ mat, origIntensity }) => {
+    mat.emissive.setHex(0xffd97d);
+    mat.emissiveIntensity = origIntensity + 1.9 * pulse;
   });
 }
 
 function restoreCoverOverlay() {
+  coverOverlayPulseActive = false;
   coverOverlayMaterials.forEach(({ mat, origEmissive, origIntensity }) => {
     mat.emissive.copy(origEmissive);
     mat.emissiveIntensity = origIntensity;
@@ -1481,7 +1967,13 @@ function announceSR(text) {
 /* --------------------------------- Resize -------------------------------- */
 
 function onResize() {
+  // Android Chrome fires resize while the system bars animate during AR exit; calling
+  // renderer.setSize() then can crash the tab ("Aw, Snap!"). XR owns the drawing buffer
+  // while presenting, so just skip. sessionend schedules one safe resize afterwards.
+  if (renderer?.xr?.isPresenting) return;
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
+  updateStarfieldScale();
+  if (sm.is(STATE.READY) && !isARMode) scheduleLandingFrame();
 }

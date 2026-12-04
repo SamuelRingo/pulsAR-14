@@ -5,6 +5,18 @@ const TRANSCRIPT_H = 512;
 const IMAGE_W = 512;
 const IMAGE_H = 620;
 
+// Matches the CSS palette in DESIGN_REFERENCE_FILE.md §3 so the 3D CanvasTexture hologram
+// panels and the 2D dom-overlay console look like one unified 1977 mission control interface.
+export const HOLO_STYLE = {
+  bg: 'rgba(11, 14, 20, 0.82)',
+  border: 'rgba(242, 184, 75, 0.45)',
+  amber: '#F2B84B',
+  cream: '#E6DEC8',
+  creamDim: 'rgba(230, 222, 200, 0.58)',
+  tickWidth: 2,
+  glowBlur: 6, // calm phosphor, no heavy neon
+};
+
 export function createHologramSystem({ assetUrl, prefersReducedMotion = false } = {}) {
   const group = new THREE.Group();
   group.name = 'Hologram_Root';
@@ -14,7 +26,7 @@ export function createHologramSystem({ assetUrl, prefersReducedMotion = false } 
   pivot.name = 'Hologram_Billboard_Pivot';
   group.add(pivot);
 
-  let accentHex = '#F6C453';
+  let accentHex = HOLO_STYLE.amber; // phosphor amber default — matches --gold in style.css
   const accentColor = new THREE.Color(accentHex);
   const targetAccent = new THREE.Color(accentHex);
   let targetOpacity = 0;
@@ -104,11 +116,8 @@ export function createHologramSystem({ assetUrl, prefersReducedMotion = false } 
     const ctx = tCtx;
     ctx.clearRect(0, 0, TRANSCRIPT_W, TRANSCRIPT_H);
 
-    // Translucent CRT hologram panel backing
-    const bgGrad = ctx.createLinearGradient(0, 0, 0, TRANSCRIPT_H);
-    bgGrad.addColorStop(0, 'rgba(6, 10, 22, 0.72)');
-    bgGrad.addColorStop(1, 'rgba(8, 14, 30, 0.88)');
-    ctx.fillStyle = bgGrad;
+    // Translucent CRT hologram panel backing — synced to HOLO_STYLE.bg (DESIGN_REFERENCE_FILE.md §3)
+    ctx.fillStyle = HOLO_STYLE.bg;
     roundRect(ctx, 8, 8, TRANSCRIPT_W - 16, TRANSCRIPT_H - 16, 20);
     ctx.fill();
 
@@ -127,28 +136,47 @@ export function createHologramSystem({ assetUrl, prefersReducedMotion = false } 
     ctx.lineWidth = 2;
     ctx.stroke();
 
-    // Chapter label on left
-    ctx.font = '600 24px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+    // Measure the right badge first so the left chapter title can never run into it.
+    const BADGE_FONT = '700 21px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+    const TITLE_FONT = '600 24px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+    const HEADER_PAD_L = 40;
+    const HEADER_PAD_R = 36;
+    const HEADER_GAP = 20;
+
+    let badgeW = 0;
+    if (badge) {
+      ctx.font = BADGE_FONT;
+      badgeW = Math.min(ctx.measureText(badge).width + 36, 460);
+    }
+    const maxTitleW = badge
+      ? TRANSCRIPT_W - badgeW - HEADER_PAD_L - HEADER_PAD_R - HEADER_GAP
+      : TRANSCRIPT_W - HEADER_PAD_L - HEADER_PAD_R;
+
+    // Chapter label on left (ellipsis-truncated to the space left of the badge)
+    ctx.font = TITLE_FONT;
     ctx.fillStyle = accentHex;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    ctx.fillText(header || 'VOYAGER GOLDEN RECORD', 40, 52);
+    ctx.fillText(
+      truncateToWidth(ctx, header || 'VOYAGER GOLDEN RECORD', maxTitleW),
+      HEADER_PAD_L,
+      52,
+    );
 
-    // Speaker / Language badge on right
+    // Speaker / Language badge on right: sharp 3px corners to match the CSS --radius console theme
     if (badge) {
-      ctx.font = '700 21px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-      const badgeW = Math.min(ctx.measureText(badge).width + 36, 460);
-      const bx = TRANSCRIPT_W - 36 - badgeW;
+      ctx.font = BADGE_FONT;
+      const bx = TRANSCRIPT_W - HEADER_PAD_R - badgeW;
       ctx.fillStyle = hexWithAlpha(accentHex, 0.24);
-      roundRect(ctx, bx, 31, badgeW, 40, 20);
+      roundRect(ctx, bx, 31, badgeW, 40, 3);
       ctx.fill();
       ctx.strokeStyle = hexWithAlpha(accentHex, 0.8);
       ctx.lineWidth = 1.5;
       ctx.stroke();
 
-      ctx.fillStyle = '#ffffff';
+      ctx.fillStyle = HOLO_STYLE.cream;
       ctx.textAlign = 'center';
-      ctx.fillText(badge, bx + badgeW / 2, 52, badgeW - 20);
+      ctx.fillText(truncateToWidth(ctx, badge, badgeW - 20), bx + badgeW / 2, 52);
     }
 
     // Wrap lines onto the dedicated text layer, anchored safely above bottom brackets
@@ -186,10 +214,10 @@ export function createHologramSystem({ assetUrl, prefersReducedMotion = false } 
         : '400 29px -apple-system, "Segoe UI", Roboto, sans-serif';
       tc.fillStyle = row.isCurrent
         ? `rgba(255, 252, 240, ${alpha})`
-        : `rgba(218, 228, 245, ${alpha})`;
+        : `rgba(230, 222, 200, ${alpha})`; // HOLO_STYLE.cream (#E6DEC8) instead of a cool blue-white
       if (row.isCurrent) {
         tc.shadowColor = hexWithAlpha(accentHex, 0.75);
-        tc.shadowBlur = 14;
+        tc.shadowBlur = HOLO_STYLE.glowBlur; // calm phosphor glow, no heavy neon
       }
       tc.fillText(row.text, TRANSCRIPT_W / 2, y);
       tc.restore();
@@ -218,8 +246,8 @@ export function createHologramSystem({ assetUrl, prefersReducedMotion = false } 
     const ctx = iCtx;
     ctx.clearRect(0, 0, IMAGE_W, IMAGE_H);
 
-    // Outer CRT card container
-    ctx.fillStyle = 'rgba(7, 11, 24, 0.86)';
+    // Outer CRT card container — synced to HOLO_STYLE.bg (DESIGN_REFERENCE_FILE.md §3)
+    ctx.fillStyle = HOLO_STYLE.bg;
     roundRect(ctx, 8, 8, IMAGE_W - 16, IMAGE_H - 16, 18);
     ctx.fill();
 
@@ -265,26 +293,37 @@ export function createHologramSystem({ assetUrl, prefersReducedMotion = false } 
     roundRect(ctx, artX, artY, artW, artH, 12);
     ctx.stroke();
 
-    // Caption area (crisp, legible typography above bottom corner ticks)
+    // Caption area. Text is measured and wrapped/ellipsised inside IMAGE_W - 44 (22px padding
+    // each side) instead of being squashed with fillText's maxWidth, so no glyph touches the frame.
+    const capX = 22;
+    const capW = IMAGE_W - 44;
+    let capY = 444;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
-    ctx.font = '700 30px -apple-system, "Segoe UI", Roboto, sans-serif';
-    ctx.fillStyle = '#ffffff';
-    ctx.fillText(card?.title || 'Voyager Golden Record', 28, 448, IMAGE_W - 56);
 
+    ctx.font = '700 30px -apple-system, "Segoe UI", Roboto, sans-serif';
+    ctx.fillStyle = HOLO_STYLE.cream;
+    for (const line of wrapClamp(ctx, card?.title || 'Voyager Golden Record', capW, 2)) {
+      ctx.fillText(line, capX, capY);
+      capY += 36;
+    }
+
+    capY += 4;
     ctx.font = '600 22px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
     ctx.fillStyle = accentHex;
-    ctx.fillText(card?.subtitle || '1977 · NASA / JPL', 28, 492, IMAGE_W - 56);
-
-    if (!loadedImg && card?.kind !== 'welcome') {
-      ctx.font = '600 17px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.68)';
-      ctx.fillText('[ARSIP VISUAL · GANTI VIA /public/images/]', 28, 540, IMAGE_W - 56);
-    } else {
-      ctx.font = '600 17px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.68)';
-      ctx.fillText('VOYAGER INTERSTELLAR ARCHIVE · 1977', 28, 540, IMAGE_W - 56);
+    for (const line of wrapClamp(ctx, card?.subtitle || '1977 · NASA / JPL', capW, 2)) {
+      ctx.fillText(line, capX, capY);
+      capY += 27;
     }
+
+    // Subtle archive tag (no file-path debug note). Sits below the caption, clear of corner ticks.
+    ctx.font = '600 17px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+    ctx.fillStyle = HOLO_STYLE.creamDim;
+    ctx.fillText(
+      truncateToWidth(ctx, 'ARCHIVE · VOYAGER 1977', capW),
+      capX,
+      Math.min(Math.max(capY + 8, 540), 562),
+    );
 
     drawCornerTicks(ctx, IMAGE_W, IMAGE_H, accentHex, 22, 14);
     iTexture.needsUpdate = true;
@@ -319,7 +358,7 @@ export function createHologramSystem({ assetUrl, prefersReducedMotion = false } 
   function showWelcome(prolog) {
     group.visible = true;
     targetOpacity = 1;
-    setAccentColor('#F6C453');
+    setAccentColor('#F2B84B');
     redrawTranscript({
       header: 'PROLOG · SAMUDERA SEMESTA',
       badge: 'VOYAGER 1 · 1977',
@@ -431,15 +470,50 @@ function normalizeAngle(a) {
 
 function hexWithAlpha(hex, alpha) {
   const clean = hex.replace('#', '');
-  const r = parseInt(clean.slice(0, 2), 16) || 246;
-  const g = parseInt(clean.slice(2, 4), 16) || 196;
-  const b = parseInt(clean.slice(4, 6), 16) || 83;
+  const r = parseInt(clean.slice(0, 2), 16) || 242; // fallback: phosphor amber #F2B84B
+  const g = parseInt(clean.slice(2, 4), 16) || 184;
+  const b = parseInt(clean.slice(4, 6), 16) || 75;
   return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
 
 function roundRect(ctx, x, y, w, h, r) {
   ctx.beginPath();
   ctx.roundRect(x, y, w, h, r);
+}
+
+// Truncate to maxWidth with a trailing ellipsis, using the ctx's current font.
+function truncateToWidth(ctx, text, maxWidth) {
+  const str = String(text ?? '');
+  if (ctx.measureText(str).width <= maxWidth) return str;
+  const ell = '…';
+  let end = str.length;
+  while (end > 0 && ctx.measureText(str.slice(0, end).trimEnd() + ell).width > maxWidth) end--;
+  return end > 0 ? str.slice(0, end).trimEnd() + ell : ell;
+}
+
+// Word-wrap into at most maxLines; whatever doesn't fit is ellipsised on the last line.
+function wrapClamp(ctx, text, maxWidth, maxLines) {
+  const words = String(text ?? '').split(/\s+/).filter(Boolean);
+  const lines = [];
+  let line = '';
+  let i = 0;
+  for (; i < words.length; i++) {
+    const test = line ? `${line} ${words[i]}` : words[i];
+    if (ctx.measureText(test).width <= maxWidth || !line) {
+      line = test;
+    } else {
+      if (lines.length === maxLines - 1) break;
+      lines.push(line);
+      line = words[i];
+    }
+  }
+  if (line) {
+    // Anything left (incl. this line's overflow) gets folded into the final, truncated line.
+    const rest = words.slice(i + (line === words[i] ? 1 : 0));
+    const final = rest.length && i < words.length ? [line, ...rest].join(' ') : line;
+    lines.push(truncateToWidth(ctx, final, maxWidth));
+  }
+  return lines.length ? lines : [''];
 }
 
 function wrapLine(ctx, text, maxWidth) {
@@ -475,7 +549,7 @@ function wrapLine(ctx, text, maxWidth) {
 
 function drawCornerTicks(ctx, w, h, color, len, pad) {
   ctx.strokeStyle = color;
-  ctx.lineWidth = 3;
+  ctx.lineWidth = HOLO_STYLE.tickWidth; // hairline NASA Mission Control tick, not a thick cyberpunk frame
   ctx.beginPath();
   // Top-left
   ctx.moveTo(pad, pad + len);
@@ -503,7 +577,7 @@ function drawProceduralCardArt(ctx, x, y, w, h, kind, accentHex) {
   // Deep space background gradient
   const grad = ctx.createRadialGradient(cx, cy, 20, cx, cy, w * 0.85);
   grad.addColorStop(0, hexWithAlpha(accentHex, 0.22));
-  grad.addColorStop(1, '#050814');
+  grad.addColorStop(1, '#0B0E14');
   ctx.fillStyle = grad;
   ctx.fillRect(x, y, w, h);
 
@@ -655,7 +729,7 @@ function drawProceduralCardArt(ctx, x, y, w, h, kind, accentHex) {
       ctx.arc(cx, cy, r, 0, Math.PI * 2);
       ctx.stroke();
     }
-    ctx.fillStyle = '#ffffff';
+    ctx.fillStyle = HOLO_STYLE.cream;
     ctx.font = '700 26px ui-monospace, monospace';
     ctx.textAlign = 'center';
     ctx.fillText(kind === 'child-earth' ? 'EARTH · CHILD' : '55 LANGUAGES', cx, cy + 8);

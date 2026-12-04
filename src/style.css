@@ -1,12 +1,24 @@
 :root {
-  --gold: #F6C453;
+  /* 1970s NASA Mission Control / Cassette Futurism — DESIGN_REFERENCE_FILE.md tokens.
+     This block is the single source of truth: every color/radius below traces back here. */
+  --bg-void: #0B0E14;
+  --bg-panel: rgba(11, 14, 20, 0.92);
+  --bg-key: rgba(20, 25, 35, 0.94);
+  --amber: #F2B84B;
+  --amber-border: rgba(242, 184, 75, 0.34);
+  --amber-soft: rgba(242, 184, 75, 0.14);
+  --cream: #E6DEC8;
+  --cream-dim: rgba(230, 222, 200, 0.65);
+  --radius: 3px;
   --rose: #E88D9D;
   --coral: #FF9F68;
   --cyan: #6CD4FF;
-  --ink: #05070f;
-  --accent: var(--gold);
-  --font-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  --font-mono: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+  /* Legacy aliases kept so every existing rule below still resolves correctly. */
+  --gold: var(--amber);
+  --ink: var(--bg-void);
+  --accent: var(--amber); /* per-chapter tint target; main.js overrides this per module */
+  --font-sans: 'IBM Plex Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: 'IBM Plex Mono', 'Space Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -75,10 +87,51 @@ html, body {
   outline-offset: 3px;
 }
 
+/* ---------------- NASA Mission Control corner ticks ----------------
+   Pure-CSS "┌ ┐ └ ┘" hairline corner brackets for key telemetry panels —
+   Cassette Futurism framing, no extra DOM, no flashy neon glow. Drawn as thin strips
+   straddling the element's top/bottom edges (not clipped by its own border-radius). */
+.crt-corners {
+  position: relative;
+}
+
+.crt-corners::before,
+.crt-corners::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  block-size: 12px;
+  pointer-events: none;
+  opacity: 0.62;
+  background-repeat: no-repeat;
+  background-size: 11px 11px;
+}
+
+.crt-corners::before {
+  inset-block-start: -6px;
+  background-image:
+    linear-gradient(to right, var(--gold) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--gold) 1px, transparent 1px),
+    linear-gradient(to left, var(--gold) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--gold) 1px, transparent 1px);
+  background-position: top left, top left, top right, top right;
+}
+
+.crt-corners::after {
+  inset-block-end: -6px;
+  background-image:
+    linear-gradient(to right, var(--gold) 1px, transparent 1px),
+    linear-gradient(to top, var(--gold) 1px, transparent 1px),
+    linear-gradient(to left, var(--gold) 1px, transparent 1px),
+    linear-gradient(to top, var(--gold) 1px, transparent 1px);
+  background-position: bottom left, bottom left, bottom right, bottom right;
+}
+
 /* ---------------- Startup Telemetry Loader ---------------- */
 .screen-loader {
   justify-content: center;
-  background: radial-gradient(circle at 50% 45%, #0c1328 0%, #05070f 75%);
+  background: radial-gradient(circle at 50% 45%, #141a28 0%, #0B0E14 75%);
   z-index: 30;
   pointer-events: auto;
   transition: opacity 0.55s ease;
@@ -113,7 +166,7 @@ html, body {
   font-family: var(--font-mono);
   font-size: 0.72rem;
   letter-spacing: 0.2em;
-  color: rgba(246, 196, 83, 0.85);
+  color: rgba(242, 184, 75, 0.85);
 }
 
 .loader-status {
@@ -125,7 +178,7 @@ html, body {
 .loader-track {
   inline-size: 100%;
   block-size: 3px;
-  border-radius: 999px;
+  border-radius: var(--radius);
   background: rgba(255, 255, 255, 0.12);
   overflow: hidden;
 }
@@ -137,102 +190,141 @@ html, body {
   transition: inline-size 0.25s ease;
 }
 
-/* ---------------- Poster-Inspired Landing Screen (READY) ---------------- */
+/* ---------------- Poster-Inspired Landing Screen (READY) ----------------
+   Mirrors the black-and-white "Voyager 1: 40 Years in Space" poster: a light grotesque
+   (regular weight, not bold), true black, white only. Gold lives in the 3D scene and the HUD.
+   No opaque card anywhere in the middle band so Voyager.glb stays unobstructed. */
 .screen-ready {
+  --poster-fg: #ffffff;
+  --poster-dim: rgba(255, 255, 255, 0.68);
+  --poster-face: "Helvetica Neue", Helvetica, Arial, "Liberation Sans", var(--font-sans);
   justify-content: space-between;
   text-align: center;
+  font-family: var(--poster-face);
+  color: var(--poster-fg);
 }
 
 .poster-header {
-  padding-block-start: clamp(8px, 3dvh, 28px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-block-start: clamp(6px, 2dvh, 24px);
 }
 
 .poster-eyebrow {
-  margin: 0 0 6px;
+  margin: 0 0 0.45em;
+  padding-inline-start: 0.34em; /* balances trailing letter-spacing so the line stays optically centred */
   font-family: var(--font-mono);
-  font-size: clamp(0.66rem, 1.8vw, 0.78rem);
-  letter-spacing: 0.28em;
-  color: rgba(246, 196, 83, 0.85);
+  text-transform: uppercase;
+  font-size: clamp(0.62rem, 2.5vw, 0.8rem);
+  font-weight: 400;
+  letter-spacing: 0.34em;
+  color: var(--poster-fg);
 }
 
 .poster-title {
   margin: 0;
-  font-size: clamp(2.1rem, 7vw, 3.6rem);
-  font-weight: 800;
-  letter-spacing: 0.16em;
-  line-height: 1.02;
-  color: #ffffff;
-  text-wrap: balance;
-  text-shadow: 0 0 28px rgba(246, 196, 83, 0.22);
+  white-space: nowrap;
+  font-size: clamp(2.8rem, min(15vw, 11dvh), 6.5rem);
+  font-weight: 400;
+  letter-spacing: 0.18em;
+  line-height: 0.98;
+  color: var(--poster-fg);
 }
 
 .poster-years {
-  margin: 8px 0 0;
-  font-family: var(--font-mono);
-  font-size: clamp(0.75rem, 2vw, 0.9rem);
-  letter-spacing: 0.34em;
-  color: rgba(255, 255, 255, 0.72);
+  margin: 0.9em 0 0;
+  padding-inline-start: 0.22em;
+  font-size: clamp(0.7rem, 2.3vw, 0.88rem);
+  font-weight: 400;
+  letter-spacing: 0.22em;
+  color: var(--poster-dim);
 }
 
+/* The open stage. main.js frames Voyager.glb inside this box, so keep it empty. */
 .poster-spacer {
   flex: 1 1 auto;
-  min-block-size: 28dvh;
+  inline-size: 100%;
+  min-block-size: 22dvh;
 }
 
 .poster-footer {
-  inline-size: min(92vw, 580px);
+  position: relative;
+  isolation: isolate;
+  inline-size: min(92vw, 560px);
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 14px;
-  padding-block-end: clamp(8px, 2dvh, 20px);
+  gap: clamp(12px, 2dvh, 18px);
+  padding-block: clamp(10px, 2.2dvh, 22px) clamp(6px, 1.6dvh, 16px);
 }
 
-.poster-hook-wrap {
-  position: relative;
-  padding: 16px 20px;
-  border-radius: 18px;
-  background: linear-gradient(180deg, rgba(5, 7, 15, 0.38) 0%, rgba(5, 7, 15, 0.72) 100%);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  backdrop-filter: blur(8px);
-}
-
+/* Golden Record cover motif, circled like the poster. Sized to the footer's height so
+   the circle sits exactly behind the hook + buttons and never climbs into the stage. */
 .poster-emblem {
   position: absolute;
+  z-index: -1;
+  inset-block: 0;
   inset-inline-start: 50%;
-  inset-block-start: 50%;
-  inline-size: 136px;
-  block-size: 136px;
-  transform: translate(-50%, -50%);
-  opacity: 0.24;
+  block-size: 100%;
+  aspect-ratio: 1;
+  max-inline-size: 100%;
+  transform: translateX(-50%);
+  color: var(--poster-fg);
+  opacity: 0.3;
   pointer-events: none;
 }
 
-.hook-text {
-  position: relative;
-  margin: 0;
-  font-style: italic;
-  line-height: 1.58;
-  font-size: clamp(0.88rem, 2.2vw, 0.98rem);
-  color: rgba(248, 249, 252, 0.93);
-  text-wrap: pretty;
-  max-inline-size: 56ch;
+.poster-emblem * {
+  stroke-width: 1px;
+  vector-effect: non-scaling-stroke;
 }
 
-.button-row {
-  display: flex;
-  gap: 12px;
+.hook-text {
+  margin: 0;
+  font-family: var(--font-sans);
+  max-inline-size: 44ch;
+  font-size: clamp(0.84rem, 2.3vw, 0.95rem);
+  line-height: 1.6;
+  color: var(--cream);
+  text-wrap: pretty;
+  text-shadow: 0 0 10px #000, 0 0 3px #000;
+}
+
+.screen-ready .button-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); /* AR label is longer; keeps it on one line */
+  gap: 10px;
+  inline-size: 100%;
+}
+
+/* When WebXR AR is unavailable main.js hides the AR button; 3D becomes the one primary action. */
+.screen-ready .button-row:has(#btn-start-ar.hidden) {
+  grid-template-columns: minmax(0, 320px);
   justify-content: center;
-  flex-wrap: wrap;
+}
+
+/* Unified 1970s hardware keycap style for ALL buttons — DESIGN_REFERENCE_FILE.md §1 */
+.btn,
+.btn-icon,
+.btn-module,
+.btn-next,
+.btn-reset,
+.btn-skip {
+  border-radius: var(--radius);
+  border: 1px solid var(--amber-border);
+  background: var(--bg-key);
+  color: var(--cream);
+  font-family: var(--font-mono);
+  letter-spacing: 0.04em;
+  box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.45);
+  transition: background-color 140ms ease, border-color 140ms ease, transform 80ms ease;
 }
 
 .btn {
   min-inline-size: 44px;
   min-block-size: 44px;
   padding: 11px 20px;
-  border-radius: 999px;
-  border: none;
-  font-family: var(--font-sans);
   font-size: 0.88rem;
   font-weight: 600;
   cursor: pointer;
@@ -240,29 +332,37 @@ html, body {
   align-items: center;
   justify-content: center;
   gap: 6px;
-  transition: transform 0.15s ease, opacity 0.15s ease, border-color 0.25s ease, box-shadow 0.25s ease;
 }
 
-.btn:active { transform: scale(0.96); }
+.btn:active,
+.btn-icon:active,
+.btn-module:active,
+.btn-next:active,
+.btn-reset:active {
+  transform: translateY(1px);
+  box-shadow: none;
+}
 
+/* Primary CTA (Start AR / Tempatkan / Lanjut) */
 .btn-primary {
-  background: linear-gradient(135deg, var(--accent), #ffe5a3);
-  color: #1f1400;
-  box-shadow: 0 6px 24px rgba(246, 196, 83, 0.28);
+  background: var(--amber);
+  color: var(--bg-void);
+  border-color: var(--amber);
+  font-weight: 700;
+  text-transform: uppercase;
+  font-size: clamp(0.76rem, 2.2vw, 0.86rem);
 }
 
 .btn-secondary {
-  background: rgba(12, 18, 36, 0.65);
-  color: #ffffff;
-  border: 1px solid rgba(255, 255, 255, 0.28);
-  backdrop-filter: blur(8px);
+  background: var(--bg-key);
+  color: var(--cream);
+  border: 1px solid var(--amber-border);
 }
 
 .btn-glass {
-  background: rgba(7, 11, 24, 0.62);
-  color: #f8f9fc;
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  backdrop-filter: blur(10px);
+  background: var(--bg-key);
+  color: var(--cream);
+  border: 1px solid var(--amber-border);
   font-size: 0.8rem;
   padding: 10px 14px;
 }
@@ -270,6 +370,20 @@ html, body {
 .btn-icon {
   padding: 0 12px;
   font-size: 1rem;
+  min-inline-size: 44px;
+  min-block-size: 44px;
+}
+
+/* Landing buttons use the same unified amber keycap style as the rest of the HUD
+   (DESIGN_REFERENCE_FILE.md §4) — just taller, for easier tapping on the big poster screen. */
+.screen-ready .btn {
+  min-block-size: 46px;
+  padding: 10px 14px;
+  font-size: 0.84rem;
+  letter-spacing: 0.02em;
+  line-height: 1.2;
+  white-space: normal;
+  text-align: center;
 }
 
 .note {
@@ -293,14 +407,25 @@ html, body {
 
 .scan-hint {
   margin: 0;
-  background: rgba(5, 7, 15, 0.68);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  backdrop-filter: blur(8px);
+  background: var(--bg-panel);
+  border: 1px solid var(--amber-border);
   padding: 10px 18px;
-  border-radius: 999px;
+  border-radius: var(--radius);
   font-size: 0.84rem;
+  color: var(--cream);
   text-wrap: balance;
   text-align: center;
+}
+
+.scan-hint-sub {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  letter-spacing: 0.01em;
+  color: color-mix(in srgb, var(--cream) 68%, transparent);
+  text-align: center;
+  text-wrap: balance;
+  max-inline-size: 42ch;
 }
 
 .btn-place:disabled {
@@ -322,18 +447,35 @@ html, body {
   to { transform: rotate(360deg); }
 }
 
-/* ---------------- Vignette (Materializing) ---------------- */
+/* ---------------- Vignette (room darkening) ----------------
+   Radial gradient: a near-clear centre so the disc/holograms stay crisp, with the edges
+   darkened so gold & holograms pop against a real AR room. .active = MATERIALIZING peak
+   (~0.72 at the edge); .settled = the steady level kept throughout EXPLORING (~0.42). */
 #vignette {
   position: fixed;
   inset: 0;
-  background: rgba(5, 7, 15, 0);
+  background: radial-gradient(ellipse at center, rgba(11, 14, 20, 0) 38%, rgba(11, 14, 20, 0) 100%);
   transition: background 1.0s ease;
   pointer-events: none;
   z-index: 5;
 }
 
 #vignette.active {
-  background: rgba(5, 7, 15, 0.62);
+  background: radial-gradient(ellipse at center, rgba(11, 14, 20, 0.1) 26%, rgba(11, 14, 20, 0.72) 100%);
+}
+
+#vignette.settled {
+  background: radial-gradient(ellipse at center, rgba(11, 14, 20, 0.04) 30%, rgba(11, 14, 20, 0.42) 100%);
+}
+
+/* Compact "skip intro" control, floated above the vignette during MATERIALIZING only */
+.btn-skip {
+  position: fixed;
+  z-index: 6;
+  inset-block-end: max(22px, env(safe-area-inset-bottom));
+  inset-inline-end: max(16px, env(safe-area-inset-right));
+  font-size: 0.78rem;
+  padding: 8px 16px;
 }
 
 /* ---------------- Minimal Exploration HUD ---------------- */
@@ -345,27 +487,71 @@ html, body {
   position: absolute;
   inset-block-start: max(16px, env(safe-area-inset-top));
   inset-inline-start: max(16px, env(safe-area-inset-left));
+  max-inline-size: calc(100vw - 292px); /* leaves room for the top-right EXIT + RESET keys */
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   pointer-events: auto;
+}
+
+/* Distinct labeled telemetry keys — not 3 identical circular arrows (DESIGN_REFERENCE_FILE.md §2) */
+.hud-top-left .btn-icon {
+  min-inline-size: 0;
+  height: 36px;
+  min-block-size: 36px;
+  padding: 0 9px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  gap: 4px;
+  white-space: nowrap;
 }
 
 .btn-top-right {
   position: absolute;
   inset-block-start: max(16px, env(safe-area-inset-top));
   inset-inline-end: max(16px, env(safe-area-inset-right));
+  height: 36px;
+  min-inline-size: 0;
+  min-block-size: 36px;
+  padding: 0 12px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* Top-right cluster: [ ✕ KELUAR AR ] beside RESET. Children drop their own absolute
+   positioning (from .btn-top-right) and flow inside this flex row. */
+.hud-top-right {
+  position: absolute;
+  inset-block-start: max(16px, env(safe-area-inset-top));
+  inset-inline-end: max(16px, env(safe-area-inset-right));
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  pointer-events: auto;
+}
+
+.hud-top-right .btn-top-right {
+  position: static;
+  inset: auto;
+}
+
+/* Compact retro exit key: same 3px console radius, slightly warm so it reads as "leave". */
+.btn-exit-ar {
+  color: #ffb4a2;
+  border-color: rgba(255, 132, 108, 0.6);
+  letter-spacing: 0.06em;
 }
 
 .story-dock {
   width: min(94vw, 540px);
   max-width: 94vw;
   height: auto;
-  background: rgba(7, 11, 24, 0.68);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  border-radius: 22px;
+  background: var(--bg-panel);
+  border: 1px solid var(--amber-border);
+  border-radius: var(--radius);
   padding: 12px 14px;
-  backdrop-filter: blur(14px);
-  box-shadow: 0 10px 36px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -379,16 +565,17 @@ html, body {
   min-inline-size: 0;
 }
 
-.story-badge {
+/* Telemetry badge ("BAB 01 / 04") — DESIGN_REFERENCE_FILE.md §1 .chapter-badge */
+.chapter-badge {
   flex: 0 0 auto;
   font-family: var(--font-mono);
-  font-size: clamp(0.68rem, 1.9vw, 0.76rem);
-  font-weight: 700;
+  font-size: 0.72rem;
+  text-transform: uppercase;
   letter-spacing: 0.08em;
-  padding: 4px 10px;
-  border-radius: 999px;
+  padding: 4px 8px;
+  border-radius: var(--radius);
   color: var(--accent);
-  background: rgba(255, 255, 255, 0.08);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
   border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
 }
 
@@ -418,26 +605,21 @@ html, body {
   gap: 6px;
 }
 
-.btn-dot {
-  min-inline-size: 44px;
-  min-block-size: 44px;
-  border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  background: rgba(255, 255, 255, 0.06);
-  color: rgba(255, 255, 255, 0.8);
-  font-family: var(--font-mono);
+/* Chapter selector keys (square-ish keys instead of circles) — DESIGN_REFERENCE_FILE.md §1 */
+.btn-module {
+  min-width: 40px;
+  height: 38px;
+  padding: 0 10px;
   font-size: 0.82rem;
   font-weight: 700;
   cursor: pointer;
-  transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease, transform 0.15s ease;
 }
 
-.btn-dot:active { transform: scale(0.94); }
-
-.btn-dot.active {
-  background: color-mix(in srgb, var(--accent) 22%, rgba(7, 11, 24, 0.9));
+.btn-module.active {
+  background: var(--amber-soft);
   border-color: var(--accent);
   color: var(--accent);
+  font-weight: 700;
 }
 
 .btn-next {
@@ -449,12 +631,80 @@ html, body {
   padding: 11px 16px;
 }
 
+@media (orientation: landscape) and (max-height: 540px) {
+  .screen-ready {
+    flex-direction: row;
+    align-items: stretch;
+    gap: 16px;
+    text-align: left;
+  }
+  .poster-header {
+    align-items: flex-start;
+    inline-size: min(32vw, 320px);
+    padding-block-start: 4px;
+  }
+  .poster-eyebrow { padding-inline-start: 0; }
+  .poster-years { padding-inline-start: 0; }
+  .poster-title { font-size: clamp(1.7rem, min(5.4vw, 17dvh), 3.6rem); }
+  .poster-spacer { min-block-size: 0; min-inline-size: 26vw; }
+  /* Footer sits vertically centred and is capped to the viewport so the hook text
+     and the primary button never clip at the top or bottom edge. */
+  .poster-footer {
+    inline-size: min(44vw, 420px);
+    align-self: center;
+    max-block-size: calc(100dvh - 20px);
+    padding-block: 4px;
+    gap: 8px;
+  }
+  .hook-text { font-size: clamp(0.66rem, 1.75vw, 0.76rem); line-height: 1.38; }
+  .screen-ready .button-row { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .screen-ready .btn { min-block-size: 36px; padding: 7px 10px; font-size: 0.74rem; white-space: nowrap; }
+
+  /* Low-profile console bar so the Golden Record stays visible (80%+ of the screen open). */
+  .story-dock {
+    width: min(94vw, 680px);
+    padding: 7px 10px;
+    gap: 6px;
+  }
+  .story-meta { gap: 6px; flex-wrap: nowrap; }
+  .chapter-badge { font-size: 0.66rem; padding: 3px 6px; }
+  .story-title {
+    flex: 1 1 0;
+    min-inline-size: 0;
+    font-size: 0.78rem;
+    line-height: 1.25;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .story-actions { flex-wrap: nowrap; gap: 6px; }
+  .chapter-dots { flex-wrap: nowrap; gap: 4px; }
+  .btn-module { height: 30px; min-block-size: 30px; min-width: 34px; padding: 0 8px; font-size: 0.75rem; }
+  .btn-next {
+    flex: 1 1 auto;
+    inline-size: auto;
+    min-block-size: 30px;
+    padding: 6px 12px;
+    font-size: 0.76rem;
+    line-height: 1.2;
+    white-space: nowrap;
+  }
+}
+
+/* Narrow screens: stack EXIT above RESET so the top-left keys keep their width. */
+@media (max-width: 520px) {
+  .hud-top-right { flex-direction: column; align-items: flex-end; gap: 6px; }
+  .hud-top-left { max-inline-size: calc(100vw - 168px); }
+}
+
 @media (max-width: 420px) {
+  .screen-ready .btn { padding-inline: 10px; font-size: 0.8rem; }
+  .hud-top-left { gap: 6px; }
+  .hud-top-left .btn-icon { padding-inline: 8px; font-size: 0.68rem; }
   .story-dock {
     padding: 10px 12px;
-    border-radius: 18px;
   }
-  .btn-dot {
+  .btn-module {
     min-inline-size: 40px;
     min-block-size: 44px;
   }
@@ -471,7 +721,7 @@ html, body {
   .screen-loader,
   #vignette,
   .btn,
-  .btn-dot {
+  .btn-module {
     transition: none;
   }
 }

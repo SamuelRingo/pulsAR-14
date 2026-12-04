@@ -1,26 +1,44 @@
 // Local content store — no backend, per project scope.
 // Narrative structure: 4-Chapter Linear Story Arc (user-controlled pacing).
 //
-// [USER INPUT NEEDED] — Replacement Guide:
-// 1. Drop real .mp3 files into `public/audio/` matching `audioSrc` below,
-//    then set `audioPlaceholder: false` (or delete the property) on that chapter.
-// 2. Drop real .jpg/.png files into `public/images/` matching each `images[].src`,
-//    then set `placeholder: false` on that image entry.
-//    (Even if left `false` before the file exists, the hologram loader safely
-//    falls back to the procedural canvas card on load error.)
+// Final Polish Pass (pulsAR-14, 2 Dec 2026) — media status:
+// - Bab 1 audio: Kurt Waldheim's real 1977 UN greeting (verified line-for-line against
+//   the transcript below), transcoded to mp3 for universal <audio> support.
+// - Bab 2 audio: Ann Druyan's real sonified brainwave/EKG recording.
+// - Bab 3 audio: the real multi-language greetings cut (Akkadian/Arabic/Amoy/Indonesian/
+//   English-child), matching the transcript's language order.
+// - Bab 4 audio: the real Voyager pulsar radio sample.
+// - Images with a confirmed matching real photo/clip are wired in below (`placeholder: false`).
+// - Entries still marked `placeholder: true` have no matching real asset yet — they keep
+//   using the procedural canvas card, which is a clean, intentional fallback, not a bug.
+//   Drop a real .jpg/.png/.gif into `public/images/` at the given `src` and flip the flag
+//   to `false` once one is sourced. (Even if left `false` before the file exists, the
+//   hologram loader safely falls back to the procedural canvas card on load error.)
 
 export const CHAPTER_ORDER = [1, 2, 3, 4];
+
+export const AUDIO_ASSETS = {
+  ambient: '/audio/ambient_space.mp3',   // 35.00s seamless loop
+  tapeClick: '/audio/sfx_tape_click.mp3', // 1.20s mechanical deck SFX
+};
 
 export const PROLOG = {
   eyebrow: "HUMANITY'S FARTHEST SPACECRAFT",
   title: 'VOYAGER 1',
   subtitle: '1977 — INTERSTELLAR',
   welcomeTitle: 'PIRINGAN EMAS VOYAGER',
+  audioSrc: '/audio/intro_narasi.mp3', // 17.76s
   welcomeLines: [
-    'Piringan Emas Voyager telah hadir di mejamu.',
-    'Sebuah kapsul waktu dari tahun 1977—',
-    'membawa suara, citra, dan harapan umat manusia.',
+    'Tahun 1977, Voyager Satu meluncur dengan sebuah piringan emas di sisinya.',
+    'Di dalamnya: suara kita, gambar kita, salam kita.',
+    'Sebuah pesan yang dikirim ke ruang hampa—tanpa pernah tahu apakah akan ada yang mendengarnya.',
     'Tekan "Mulai Kisah: Bab 1" untuk mendengarnya.',
+  ],
+  transcript: [
+    { time: 0.0, speaker: 'PROLOG · 1977', text: 'Tahun 1977, Voyager Satu meluncur dengan sebuah piringan emas di sisinya.' },
+    { time: 7.0, text: 'Di dalamnya: suara kita, gambar kita, salam kita.' },
+    { time: 11.8, text: 'Sebuah pesan yang dikirim ke ruang hampa—tanpa pernah tahu apakah akan ada yang mendengarnya.' },
+    { time: 17.2, text: 'Tekan "Mulai Kisah: Bab 1" untuk mendengarnya.' },
   ],
 };
 
@@ -29,10 +47,18 @@ export const OUTRO = {
   badge: 'AD ASTRA · 1977',
   title: 'Terima Kasih — Per Aspera Ad Astra',
   auraColor: '#6CD4FF',
+  audioSrc: '/audio/outro_narasi.mp3', // 18.96s
   lines: [
-    'Terima kasih telah mendengarkan.',
-    'Di tengah sunyinya samudra semesta, piringan ini masih terus melaju—',
-    'membawa harapan kita menuju bintang-bintang.',
+    'Terima kasih sudah mendengarkan.',
+    'Suatu hari, kita tak akan lagi bisa mendengar Voyager.',
+    'Ia tak akan tahu. Mungkin di luar sana tak ada siapa-siapa.',
+    'Tapi ia akan tetap melaju, membawa bukti kecil bahwa kita pernah ada.',
+  ],
+  transcript: [
+    { time: 0.0, speaker: 'EPILOG · VOYAGER 1', text: 'Terima kasih sudah mendengarkan.' },
+    { time: 4.2, text: 'Suatu hari, kita tak akan lagi bisa mendengar Voyager.' },
+    { time: 8.8, text: 'Ia tak akan tahu. Mungkin di luar sana tak ada siapa-siapa.' },
+    { time: 14.2, text: 'Tapi ia akan tetap melaju, membawa bukti kecil bahwa kita pernah ada.' },
   ],
   imageCard: {
     title: 'Voyager 1 — Menuju Bintang',
@@ -43,30 +69,31 @@ export const OUTRO = {
 };
 
 export const MODULES = {
-  1: {
+1: {
     id: 1,
     chapterLabel: 'Bab 1 / 4',
     chapterHook: 'Kenapa Kita Mengirim Ini?',
     title: 'Pidato Perdamaian',
-    auraColor: '#F6C453', // Warm Gold / Amber
-    // SCOPE EXCEPTION (confirmed 1 Dec 2026): Module 1 runs ~75-80s to carry
-    // both Kurt Waldheim's spoken UN speech and Jimmy Carter's written letter.
+    auraColor: '#F2B84B',
     audioSrc: '/audio/bab1_pidato_perdamaian.mp3',
-    audioPlaceholder: true, // [USER INPUT NEEDED] set false once public/audio/bab1_pidato_perdamaian.mp3 exists
-    durationHint: 76,
+    audioPlaceholder: false,
+    followUpAudioSrc: '/audio/bab1_carter_narasi.mp3', // 48.72s
+    followUpDelayMs: 500,
+    durationHint: 96,
     images: [
       {
         time: 0,
         src: '/images/bab1_portrait.jpg',
-        placeholder: true, // [USER INPUT NEEDED]
+        placeholder: false,
         title: 'Kurt Waldheim',
         subtitle: 'Sekjen PBB · 1977',
         kind: 'portrait-waldheim',
       },
       {
-        time: 43,
+        time: 0, // shown when followUpAudioSrc (Carter) starts
+        isFollowUp: true,
         src: '/images/bab1_carter.jpg',
-        placeholder: true, // [USER INPUT NEEDED]
+        placeholder: true,
         title: 'Jimmy Carter',
         subtitle: 'Presiden AS · Pesan Tertulis',
         kind: 'portrait-carter',
@@ -78,18 +105,20 @@ export const MODULES = {
       { time: 8, text: 'hampir mewakili seluruh penghuni planet Bumi ini—' },
       { time: 12, text: 'aku mengirimkan salam, atas nama segenap umat manusia di planet kita.' },
       { time: 17, text: 'Kami melangkah keluar dari tata surya, menuju semesta raya,' },
-      { time: 21, text: 'semata mencari perdamaian dan persahabatan;' },
+      { time: 21, text: 'semata mencari perdamaian dan persahatan;' },
       { time: 25, text: 'mengajar jika kami dipanggil, dan belajar jika kami diberi kesempatan.' },
       { time: 30, text: 'Kami sadar sepenuhnya, planet ini dan segala penghuninya' },
       { time: 34, text: 'hanyalah secuil kecil dari semesta luas yang mengitari kami—' },
       { time: 38, text: 'dan dengan kerendahan hati serta harapan, kami melangkahkan kaki ini.' },
-      { time: 43, speaker: 'PRESIDEN JIMMY CARTER', text: '— Pesan Tertulis Presiden Jimmy Carter —' },
-      { time: 46, text: 'Inilah hadiah dari sebuah dunia kecil nan jauh—' },
-      { time: 50, text: 'tanda mata berupa suara, ilmu pengetahuan, citra, musik, pikiran, dan perasaan kami.' },
-      { time: 55, text: 'Kami berupaya bertahan melewati zaman kami agar dapat hidup hingga zaman kalian.' },
-      { time: 60, text: 'Kami berharap suatu hari nanti, setelah menyelesaikan persoalan-persoalan yang kami hadapi,' },
-      { time: 65, text: 'kami dapat bergabung dengan komunitas peradaban galaksi.' },
-      { time: 70, text: 'Piringan ini mewakili harapan dan tekad kami, serta niat baik kami di tengah semesta.' },
+    ],
+    followUpTranscript: [
+      { time: 0.0, speaker: 'PRESIDEN JIMMY CARTER', text: 'Bersama rekaman suara itu, Presiden Jimmy Carter menitipkan pesan tertulis—' },
+      { time: 5.2, text: 'sebuah surat yang diperkirakan akan bertahan satu miliar tahun ke depan, jauh setelah wajah Bumi berubah.' },
+      { time: 12.5, text: 'Di antara dua ratus miliar bintang di galaksi kita, jika ada yang kelak menemukannya,' },
+      { time: 18.5, text: 'inilah pesan dari sebuah dunia kecil nan jauh: tanda mata berupa suara, sains, citra, musik, serta perasaan kami.' },
+      { time: 27.0, text: 'Kami tengah berjuang melewati zaman kami agar dapat hidup hingga zaman kalian—' },
+      { time: 32.5, text: 'berharap suatu hari nanti, setelah menuntaskan persoalan di Bumi, kami bisa bergabung dalam peradaban galaksi.' },
+      { time: 40.5, text: 'Piringan ini adalah wujud harapan, tekad, serta niat baik kami di tengah semesta yang luas dan menakjubkan.' },
     ],
   },
 
@@ -100,21 +129,21 @@ export const MODULES = {
     title: 'Citra Bumi & Gelombang Pikiran',
     auraColor: '#E88D9D', // Soft Rose / Violet
     audioSrc: '/audio/bab2_gelombang_cinta.mp3',
-    audioPlaceholder: true, // [USER INPUT NEEDED] set false once public/audio/bab2_gelombang_cinta.mp3 exists
+    audioPlaceholder: false, // real Ann Druyan brainwave/EKG recording now in public/audio/
     durationHint: 40,
     images: [
       {
         time: 0,
         src: '/images/bab2_sagan_druyan.jpg',
-        placeholder: true, // [USER INPUT NEEDED]
+        placeholder: false, // real Carl Sagan photo in public/images/
         title: 'Carl Sagan & Ann Druyan',
         subtitle: 'Rekaman EEG / EKG · 3 Juni 1977',
         kind: 'sagan-druyan',
       },
       {
         time: 13,
-        src: '/images/bab2_earth.jpg',
-        placeholder: true, // [USER INPUT NEEDED]
+        src: '/images/bab2_earth.png',
+        placeholder: false, // real Earth-atmosphere photo in public/images/
         title: 'Citra Planet Bumi',
         subtitle: 'Arsip 116 Foto Golden Record',
         kind: 'earth',
@@ -156,7 +185,7 @@ export const MODULES = {
     title: 'Bahasa Lintas Peradaban & Anak Bumi',
     auraColor: '#FF9F68', // Warm Sunrise / Coral-Gold
     audioSrc: '/audio/bab3_salam_bahasa.mp3',
-    audioPlaceholder: true, // [USER INPUT NEEDED] set false once public/audio/bab3_salam_bahasa.mp3 exists
+    audioPlaceholder: false, // real multi-language greetings cut now in public/audio/
     durationHint: 36,
     images: [
       {
@@ -169,8 +198,8 @@ export const MODULES = {
       },
       {
         time: 27,
-        src: '/images/bab3_greetings.jpg',
-        placeholder: true, // [USER INPUT NEEDED]
+        src: '/images/bab3_child_earth.gif',
+        placeholder: false, // real "Children with Globe" clip in public/images/
         title: 'Nick Sagan (6 Tahun)',
         subtitle: '"Hello from the children of planet Earth!"',
         kind: 'child-earth',
@@ -194,7 +223,7 @@ export const MODULES = {
     title: 'Peta Pulsar & Jam Kosmis',
     auraColor: '#6CD4FF', // Deep Cyan / Indigo
     audioSrc: '/audio/bab4_peta_pulsar.mp3',
-    audioPlaceholder: true, // [USER INPUT NEEDED] set false once public/audio/bab4_peta_pulsar.mp3 exists
+    audioPlaceholder: false, // real Voyager pulsar radio sample now in public/audio/
     durationHint: 38,
     highlightEngraving: true,
     images: [

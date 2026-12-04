@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <title>Piringan Emas Voyager — WebXR</title>
+  <title>Golden Record Voyager One: Surat Harapan untuk Samudera Semesta</title>
   <link rel="stylesheet" href="/src/style.css" />
 </head>
 <body>
@@ -11,59 +11,150 @@
   <!-- Three.js canvas target -->
   <canvas id="scene"></canvas>
 
-  <!-- dom-overlay root: everything here is shown as a 2D layer during WebXR AR -->
+  <!-- dom-overlay root: everything here renders as a 2D HUD layer during WebXR AR -->
   <div id="overlay">
 
-    <!-- STATE.READY -->
-    <section id="screen-ready" class="screen">
-      <div class="hook-card">
+    <!-- STARTUP TELEMETRY LOADER -->
+    <section id="screen-loader" class="screen screen-loader" aria-label="Memuat pengalaman">
+      <div class="loader-core crt-corners">
+        <svg class="pulsar-emblem loader-emblem" viewBox="0 0 120 120" aria-hidden="true">
+          <circle cx="60" cy="60" r="4" fill="currentColor" />
+          <g stroke="currentColor" stroke-width="1.4" stroke-linecap="round" opacity="0.85">
+            <line x1="60" y1="60" x2="60" y2="10" />
+            <line x1="60" y1="60" x2="88" y2="18" />
+            <line x1="60" y1="60" x2="106" y2="42" />
+            <line x1="60" y1="60" x2="108" y2="68" />
+            <line x1="60" y1="60" x2="96" y2="96" />
+            <line x1="60" y1="60" x2="72" y2="108" />
+            <line x1="60" y1="60" x2="46" y2="104" />
+            <line x1="60" y1="60" x2="22" y2="94" />
+            <line x1="60" y1="60" x2="14" y2="66" />
+            <line x1="60" y1="60" x2="20" y2="38" />
+            <line x1="60" y1="60" x2="40" y2="18" />
+          </g>
+        </svg>
+        <p class="loader-kicker">TELEMETRI VOYAGER 1 · JPL 1977</p>
+        <p id="loader-status" class="loader-status">Memuat aset 3D (0%)...</p>
+        <div class="loader-track" aria-hidden="true">
+          <div id="loader-bar" class="loader-bar"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- STATE.READY: poster-inspired landing screen (mirrors "Voyager 1: 40 Years in Space").
+         The middle band (#poster-stage) stays empty so the Voyager.glb canvas shows through;
+         main.js measures it to frame the spacecraft. -->
+    <section id="screen-ready" class="screen screen-ready hidden" aria-labelledby="poster-title">
+      <header class="poster-header">
+        <p class="poster-eyebrow">HUMANITY&rsquo;S FARTHEST SPACECRAFT</p>
+        <h1 id="poster-title" class="poster-title">VOYAGER 1</h1>
+        <p class="poster-years">1977 &mdash; INTERSTELLAR</p>
+      </header>
+
+      <!-- Open stage: nothing opaque here. main.js reads this box to frame Voyager.glb. -->
+      <div id="poster-stage" class="poster-spacer" aria-hidden="true"></div>
+
+      <footer class="poster-footer">
+        <!-- Golden Record cover motif (record, waveform, picture frame, 14-pulsar map, hydrogen), circled like the poster -->
+        <svg class="pulsar-emblem poster-emblem" viewBox="0 0 240 240" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="120" cy="120" r="118" />
+            <!-- record face + stylus -->
+            <circle cx="72" cy="66" r="28" />
+            <circle cx="72" cy="66" r="8" />
+            <circle cx="72" cy="66" r="1.6" fill="currentColor" />
+            <path d="M101 70l14-8M101 62l14-8" />
+            <!-- video waveform + sawtooth -->
+            <path d="M126 60L134 51L142 60L150 51L158 60L166 51L174 60L182 51L190 60L198 51L206 60" />
+            <path d="M136 44v8M160 44v8M184 44v8" />
+            <path d="M128 92l20 14v-14l20 14v-14l20 14" />
+            <!-- picture raster frame -->
+            <rect x="150" y="124" width="38" height="38" />
+            <circle cx="169" cy="143" r="12" />
+            <path d="M140 143h58M169 114v58" opacity="0.55" />
+            <!-- instruction strip -->
+            <path d="M44 112h44M44 117h30M44 122h38" />
+            <!-- pulsar map -->
+            <path d="M82 154L127.6 147.6M82 154L109.8 165.2M82 154L107.4 182.2M82 154L99.8 202.9M82 154L79.5 177.9M82 154L62.3 191.1M82 154L57.1 174.1M82 154L35.6 166.4M82 154L56.1 151.3M82 154L47.0 134.6M82 154L48.8 111.4M82 154L74.3 127.1M82 154L88.9 118.7M82 154L114.7 124.6" />
+            <circle cx="82" cy="154" r="2" fill="currentColor" />
+            <!-- hydrogen transition -->
+            <circle cx="150" cy="204" r="5" />
+            <circle cx="178" cy="204" r="5" />
+            <path d="M155 204h18M150 199v10M178 199v10" />
+          </svg>
+
         <p class="hook-text">
-          "Di tengah sunyinya samudra semesta, sebuah piringan emas berputar membawa tawa,
-          nada-nada lintas budaya, dan sapaan hangat dalam puluhan bahasa.
-          Hadirkan ia di atas mejamu, lalu dengarkan sepucuk pesan harapan
-          yang pernah Bumi titipkan kepada bintang-bintang."
+          &ldquo;Di tengah sunyinya samudra semesta, sebuah piringan emas berputar membawa tawa,
+          alunan nada lintas budaya, dan sapaan hangat dalam puluhan bahasa.
+          Hadirkan ia di atas mejamu, dan dengarkan sepucuk pesan harapan
+          yang Bumi titipkan kepada bintang-bintang.&rdquo;
         </p>
+
         <div class="button-row">
-          <button id="btn-start-ar" class="btn btn-primary">Mulai Pengalaman AR</button>
-          <button id="btn-start-3d" class="btn btn-secondary">Mode 3D Desktop</button>
+          <button id="btn-start-ar" type="button" class="btn btn-primary">Mulai Pengalaman AR</button>
+          <button id="btn-start-3d" type="button" class="btn btn-secondary">Mode 3D Desktop</button>
         </div>
         <p id="ar-unsupported-note" class="note hidden">
-          WebXR AR tidak tersedia di perangkat/browser ini — otomatis menggunakan Mode 3D Desktop.
+          WebXR AR tidak tersedia di perangkat ini &mdash; gunakan Mode 3D Desktop.
         </p>
-      </div>
+      </footer>
     </section>
 
     <!-- STATE.SCANNING -->
-    <section id="screen-scanning" class="screen hidden">
-      <p class="scan-hint">Arahkan kamera ke permukaan meja, lalu ketuk untuk menempatkan piringan.</p>
+    <section id="screen-scanning" class="screen screen-scanning hidden">
+      <button id="btn-exit-ar" type="button" class="btn btn-glass btn-top-right">✕ Keluar AR</button>
+      <div class="scan-controls">
+        <p class="scan-hint crt-corners">Arahkan kamera ke permukaan meja hingga penanda muncul.</p>
+        <p class="scan-hint-sub">Gerakkan perangkat perlahan di atas permukaan bertekstur (kayu, kain, karpet) agar pelacakan lebih stabil.</p>
+        <button id="btn-place" type="button" class="btn btn-primary btn-place" disabled>Tempatkan di Sini</button>
+      </div>
     </section>
 
-    <!-- Vignette overlay used during MATERIALIZING -->
-    <div id="vignette" class="hidden"></div>
+    <!-- Vignette overlay: peaks during MATERIALIZING, settles lower throughout EXPLORING -->
+    <div id="vignette" class="hidden" aria-hidden="true"></div>
+    <!-- Compact skip control shown only while the ~5s materialization intro is playing -->
+    <button id="btn-skip-intro" type="button" class="btn btn-glass btn-skip hidden">Lewati Intro →</button>
 
-    <!-- STATE.EXPLORING -->
-    <section id="screen-exploring" class="screen hidden">
-      <p id="greeting-text" class="greeting hidden">Piringan Emas Voyager telah hadir di mejamu.</p>
-
-      <div id="module-buttons" class="module-buttons">
-        <button class="btn btn-module" data-module="1">1. Pidato Perdamaian</button>
-        <button class="btn btn-module" data-module="2">2. Gelombang Pikiran &amp; Cinta</button>
-        <button class="btn btn-module" data-module="3">3. Salam 55 Bahasa</button>
-        <button class="btn btn-module" data-module="4">4. Peta Pulang &amp; Sandi Morse</button>
+    <!-- STATE.EXPLORING: Minimal HUD leaving middle 75% open for 3D holograms -->
+    <section id="screen-exploring" class="screen screen-exploring hidden">
+      <div class="hud-top-left">
+        <button id="btn-mute" type="button" class="btn btn-glass btn-icon" aria-pressed="false" aria-label="Bisukan audio">
+          <span id="mute-icon" aria-hidden="true">🔊</span>
+        </button>
+        <button id="btn-replay" type="button" class="btn btn-glass btn-icon" aria-label="Putar ulang bab ini">
+          <span aria-hidden="true">↻</span>
+        </button>
+        <button id="btn-rotate-left" type="button" class="btn btn-glass btn-icon" aria-label="Putar piringan ke kiri">
+          <span aria-hidden="true">⟲</span>
+        </button>
+        <button id="btn-rotate-right" type="button" class="btn btn-glass btn-icon" aria-label="Putar piringan ke kanan">
+          <span aria-hidden="true">⟳</span>
+        </button>
       </div>
 
-      <!-- retro CRT portrait frame (Module 1 only) -->
-      <div id="portrait-frame" class="portrait-frame hidden">
-        <div class="crt-scanlines"></div>
-      </div>
+      <button id="btn-reset" type="button" class="btn btn-glass btn-top-right hidden">⟲ Reset Posisi</button>
 
-      <!-- upward-scrolling baseline transcript -->
-      <div id="transcript-box" class="transcript-box hidden"></div>
+      <!-- Slim frosted-glass bottom story bar -->
+      <div class="story-dock crt-corners" role="region" aria-label="Kontrol kisah Golden Record">
+        <div class="story-meta">
+          <span id="story-progress" class="story-badge">PROLOG</span>
+          <span id="story-title" class="story-title">Piringan Emas Voyager</span>
+        </div>
+
+        <div class="story-actions">
+          <nav class="chapter-dots" aria-label="Navigasi Bab">
+            <button type="button" class="btn-dot" data-module="1" aria-label="Bab 1: Pidato Perdamaian">1</button>
+            <button type="button" class="btn-dot" data-module="2" aria-label="Bab 2: Potret Kehidupan, Sains &amp; Cinta">2</button>
+            <button type="button" class="btn-dot" data-module="3" aria-label="Bab 3: Salam dari Penjuru Bumi">3</button>
+            <button type="button" class="btn-dot" data-module="4" aria-label="Bab 4: Jalan Pulang Menuju Bintang">4</button>
+          </nav>
+          <button id="btn-next" type="button" class="btn btn-primary btn-next">Mulai Kisah: Bab 1 →</button>
+        </div>
+      </div>
 
       <audio id="module-audio" preload="none"></audio>
+      <div id="sr-announcer" class="visually-hidden" aria-live="polite"></div>
     </section>
 
-    <button id="btn-reset" class="btn btn-reset hidden">⟲ Atur Ulang Posisi / Reset</button>
   </div>
 
   <script type="module" src="/src/main.js"></script>
